@@ -486,6 +486,8 @@
         <div class="bar" role="progressbar" aria-label="Kūrimo eiga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="realBar"><span id="realFill"></span></div>
         <p class="pct" id="realPct">0 %</p>
         <p class="step" id="realStep"></p>
+        <p class="step" id="realSlow" hidden>Užtrunka ilgiau nei įprastai – DI serveris gali „bustis“. Palauk dar iki kelių minučių.</p>
+        <button class="btn btn-secondary" id="realStop" hidden>Nebelaukti</button>
       </div>
       <img id="realImg" alt="DI peržiūra – derinys ant tavo avataro" hidden>
       <p id="realMsg" hidden></p>
@@ -1955,9 +1957,14 @@ async function avatarPhoto(items) {
   // Vietoj nuimto drabužio – neutralus pilkas „pagrindas“ (megztinis / ilgos kelnės).
   // DI keičia tik tą plotą, kur jau yra drabužis, todėl ant trumpo apatinio viršaus
   // džemperis baigtųsi per aukštai ir matytųsi pilvas.
-  const BASE = { top: 3, outer: 3, bottom: 23 }, GREY = "#9a9aa0";
-  for (const it of items) { worn[it.category] = BASE[it.category]; tint[it.category] = GREY; }
-  if (items.some(it => it.category === "outer")) { delete worn.outer; delete tint.outer; worn.top = worn.top || BASE.top; }
+  // Paltui / striukei – ilgesnis to paties tipo pagrindas (kitaip DI nupieštų per trumpą).
+  const BASE = { top: 3, bottom: 23 }, OUTER_BASE = { coat: 12, jacket: 11 }, GREY = "#9a9aa0";
+  for (const it of items) {
+    worn[it.category] = it.category === "outer" ? (OUTER_BASE[it.type] || 12) : BASE[it.category];
+    tint[it.category] = GREY;
+  }
+  // Po paltu / striuke – pilkas viršus, kad prasegtoje vietoje nesimatytų kūno
+  if (items.some(it => it.category === "outer") && !worn.top) { worn.top = BASE.top; tint.top = GREY; }
   if (items.some(it => it.category === "top")) { delete worn.outer; delete tint.outer; }   // piešta striukė uždengtų viršų
   const cfg = { gender: state.gender, height: state.height, weight: state.weight, worn, tint };
   const prep = await prepareAvatar(cfg);
@@ -2040,21 +2047,27 @@ function showReal(img, msg) {
 // Kūrimo eiga. Tikslios eigos DI nepraneša, todėl ji apytikslė: ~30 s vienam drabužiui,
 // juosta nesustoja ties 100 %, kol drabužis tikrai neuždėtas (daugiausia 95 % kiekvienam).
 const REAL_EXPECT_MS = 30000;
-let realProg = null, realTimer = null;
+let realProg = null, realTimer = null, realStopped = false;
 function showLoading(total) {
   $("real").hidden = false; $("realLoad").hidden = false;
   $("realImg").hidden = true; $("realMsg").hidden = true; $("realFoot").hidden = true;
   realProg = { total, done: 0, t0: Date.now() };
+  realStopped = false;
+  $("realSlow").hidden = true; $("realStop").hidden = true;
+  $("realSlow").textContent = "Užtrunka ilgiau nei įprastai – DI serveris gali „bustis“. Palauk dar iki kelių minučių.";
   setProgress(0); clearInterval(realTimer);
   realTimer = setInterval(() => {
     if (!realProg) return;
-    const part = Math.min((Date.now() - realProg.t0) / REAL_EXPECT_MS, 0.95);
+    const el = Date.now() - realProg.t0, part = Math.min(el / REAL_EXPECT_MS, 0.95);
     setProgress((realProg.done + part) / realProg.total);
+    const slow = el > REAL_EXPECT_MS * 1.6;   // ~50 s vienam drabužiui – paaiškinam ir leidžiam nebelaukti
+    $("realSlow").hidden = !slow; $("realStop").hidden = !slow;
   }, 250);
 }
 function loadingStep(n, name) {
   if (!realProg) return;
   realProg.done = n; realProg.t0 = Date.now();
+  $("realSlow").hidden = true; $("realStop").hidden = true;
   $("realStep").textContent = realProg.total > 1 ? `${n + 1} iš ${realProg.total}: ${name}` : name;
 }
 function setProgress(f) {
@@ -2090,10 +2103,12 @@ async function tryOnOutfit() {
       let r = await aiCall("/tryon", { human, garment, description: desc,
                                        category: TRYON_CAT[item.category] || "upper_body" });
       const t0 = Date.now();
-      while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 150000) {
+      while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 240000) {
         await new Promise(ok => setTimeout(ok, 3000));
+        if (realStopped) throw new Error("stopped");
         r = await aiCall("/tryon?id=" + encodeURIComponent(r.id));
       }
+      if (!["succeeded", "failed", "canceled"].includes(r.status)) throw new Error("timeout");
       if (r.status !== "succeeded" || !r.image) throw new Error("model " + (r.status || "?") + (r.detail ? ": " + r.detail : ""));
       human = r.image;   // kitas drabužis dedamas ant šio rezultato
     }
@@ -2102,7 +2117,10 @@ async function tryOnOutfit() {
     await new Promise(ok => setTimeout(ok, 300));   // trumpai parodom 100 %
     showReal(human);
   } catch (e) {
-    showReal(null, e.message === "limit-hour"
+    if (e.message === "stopped") { stopProgress(); $("real").hidden = true; return; }
+    showReal(null, e.message === "timeout"
+      ? "DI šiandien atsako labai lėtai. Pabandyk po kelių minučių – antrą kartą dažniausiai būna greičiau."
+      : e.message === "limit-hour"
       ? "Šią valandą DI peržiūrų jau daug – pabandyk kitos valandos pradžioje. Ant avataro vis tiek matai, kaip derinys atrodo."
       : e.message === "limit-day"
       ? "Šiandien DI peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
@@ -2380,6 +2398,7 @@ document.addEventListener("click", e => {
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
   if (d.real) { window.scrollTo({ top: 0, behavior: "smooth" }); tryOnOutfit(); return; }
   if (el.id === "realClose") { $("real").hidden = true; return; }
+  if (el.id === "realStop") { realStopped = true; $("realStop").hidden = true; $("realSlow").textContent = "Stabdome…"; return; }
   if (d.cart) {
     const id = Number(d.cart);
     cart = cart.includes(id) ? cart.filter(x => x !== id) : [...cart, id];
