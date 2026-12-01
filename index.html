@@ -224,13 +224,21 @@
   .shop-real .items { flex:1; min-width:0; margin:0; font-size:13px; line-height:18px; color:var(--muted); }
   .shop-real .items b { display:block; font-size:15px; line-height:20px; color:var(--ink); }
   .shop-real .btn { flex-shrink:0; }
-  .real { position:absolute; inset:0; z-index:3; background:var(--stage); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:12px; }
-  .real[hidden] { display:none; }
-  .real img { flex:1; min-height:0; max-width:100%; object-fit:contain; border-radius:16px; }
-  .real img[hidden] { display:none; }
-  .real p { margin:0; font-size:15px; line-height:22px; color:#3A3842; text-align:center; max-width:320px; }
-  .real .real-foot { display:flex; align-items:center; gap:12px; }
-  .real small { font-size:13px; color:#5A5866; }
+  /* DI peržiūra – per visą ekraną */
+  .real { position:fixed; inset:0; z-index:45; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
+          padding:24px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .real[hidden], .real [hidden] { display:none !important; }
+  .real img { flex:1; min-height:0; max-width:100%; object-fit:contain; border-radius:24px; background:var(--stage); }
+  .real > p { margin:0; font-size:16px; line-height:24px; color:var(--ink); text-align:center; max-width:340px; }
+  .real-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; max-width:480px; }
+  .real small { font-size:13px; color:var(--muted); }
+  .real-load { display:flex; flex-direction:column; align-items:center; gap:16px; width:100%; max-width:360px; text-align:center; }
+  .real-load svg.ic.real-ic { width:56px; height:56px; stroke-width:1.5; color:var(--accent-text); }
+  .real-load h2 { font-size:28px; line-height:34px; }
+  .real-load .bar { width:100%; height:8px; border-radius:999px; background:var(--surface-2); border:1px solid var(--line); overflow:hidden; margin-top:16px; }
+  .real-load .bar span { display:block; height:100%; width:0; border-radius:999px; background:var(--accent-text); transition:width .25s ease-out; }
+  .real-load .pct { margin:0; font-size:15px; line-height:20px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .real-load .step { margin:0; font-size:13px; line-height:18px; color:var(--muted); min-height:18px; }
   .prod .size-btn { align-self:flex-start; min-height:44px; padding:0 2px; font-size:13px; line-height:18px; text-align:left; }
   .size-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .fit-list { list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px; }
@@ -468,12 +476,6 @@
       <button data-mode="3d" aria-pressed="false">3D</button>
     </div>
     <p class="note" id="note3d" hidden></p>
- <div class="real" id="real" hidden aria-live="polite">
-      <img id="realImg" alt="Tikroviška peržiūra – drabužis ant tavo avataro" hidden>
-      <p id="realMsg"></p>
-      <div class="real-foot"><small id="realTag" hidden>Sukurta DI · apytikslis vaizdas</small>
-        <button class="btn btn-secondary" id="realClose">Uždaryti</button></div>
-    </div>
     <p class="hint" id="bodyInfo" style="position:absolute;left:16px;bottom:8px;margin:0;color:#5A5866"></p>
   </section>
 
@@ -541,6 +543,21 @@
 </nav>
 
 <!-- Pranešimas apačioje: „Ištrinta · Atšaukti“ (5 s) -->
+<!-- DI PERŽIŪRA: kūrimo ekranas ir rezultatas per visą ekraną -->
+<div class="real" id="real" hidden role="dialog" aria-modal="true" aria-label="DI peržiūra">
+  <div class="real-load" id="realLoad" hidden aria-live="polite">
+    <svg class="ic real-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+    <h2>Kuriame tavo įvaizdį.</h2>
+    <div class="bar" role="progressbar" aria-label="Kūrimo eiga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="realBar"><span id="realFill"></span></div>
+    <p class="pct" id="realPct">0 %</p>
+    <p class="step" id="realStep"></p>
+  </div>
+  <img id="realImg" alt="DI peržiūra – derinys ant tavo avataro" hidden>
+  <p id="realMsg" hidden></p>
+  <div class="real-foot" id="realFoot" hidden><small id="realTag" hidden>Sukurta DI · apytikslis vaizdas</small>
+    <button class="btn btn-secondary" id="realClose">Uždaryti</button></div>
+</div>
+
 <div class="toast" id="toast" role="status" hidden>
   <span id="toastText"></span>
   <button class="link" id="toastUndo">Atšaukti</button>
@@ -1902,13 +1919,44 @@ async function aiCall(path, body) {
 }
 
 function showReal(img, msg) {
+  stopProgress();
   $("real").hidden = false;
+  $("realLoad").hidden = true;
   $("realImg").hidden = !img;
   if (img) $("realImg").src = img;
   $("realMsg").textContent = msg || "";
   $("realMsg").hidden = !msg;
   $("realTag").hidden = !img;
+  $("realFoot").hidden = false;
 }
+
+// Kūrimo eiga. Tikslios eigos DI nepraneša, todėl ji apytikslė: ~30 s vienam drabužiui,
+// juosta nesustoja ties 100 %, kol drabužis tikrai neuždėtas (daugiausia 95 % kiekvienam).
+const REAL_EXPECT_MS = 30000;
+let realProg = null, realTimer = null;
+function showLoading(total) {
+  $("real").hidden = false; $("realLoad").hidden = false;
+  $("realImg").hidden = true; $("realMsg").hidden = true; $("realFoot").hidden = true;
+  realProg = { total, done: 0, t0: Date.now() };
+  setProgress(0); clearInterval(realTimer);
+  realTimer = setInterval(() => {
+    if (!realProg) return;
+    const part = Math.min((Date.now() - realProg.t0) / REAL_EXPECT_MS, 0.95);
+    setProgress((realProg.done + part) / realProg.total);
+  }, 250);
+}
+function loadingStep(n, name) {
+  if (!realProg) return;
+  realProg.done = n; realProg.t0 = Date.now();
+  $("realStep").textContent = realProg.total > 1 ? `${n + 1} iš ${realProg.total}: ${name}` : name;
+}
+function setProgress(f) {
+  const pct = Math.round(Math.max(0, Math.min(1, f)) * 100);
+  $("realFill").style.width = pct + "%";
+  $("realPct").textContent = pct + " %";
+  $("realBar").setAttribute("aria-valuenow", pct);
+}
+function stopProgress() { clearInterval(realTimer); realTimer = null; realProg = null; }
 
 // Drabužiai, kuriuos DI gali uždėti: turi nuotrauką (parduotuvės prekė arba savo įkeltas).
 // Tvarka: apačia → viršus → striukė (kiekvienas dedamas ant ankstesnio rezultato).
@@ -1922,12 +1970,13 @@ async function tryOnOutfit() {
   const key = [figureId(state), state.height, JSON.stringify(state.worn), JSON.stringify(state.tint)].join("|");
   if (realCache[key]) { showReal(realCache[key]); return; }
   realBusy = true;
+  showLoading(items.length);
+  loadingStep(0, items[0].name);
   try {
     let human = await avatarPhoto(items);
     for (let n = 0; n < items.length; n++) {
       const item = items[n];
-      showReal(null, `Kuriama tikroviška peržiūra${items.length > 1 ? ` – ${n + 1} iš ${items.length}: ${item.name}` : ""}… ` +
-                     `kiekvienas drabužis užtrunka apie 20–40 sekundžių.`);
+      loadingStep(n, item.name);
       const garment = await garmentImage(item);
       // „front view … facing the camera“ – kad DI nepalaikytų avataro nugara į mus (tada piešia užpakalines kišenes, gobtuvą)
       const desc = `front view of ${TRYON_DESC[item.type] || "garment"}, worn facing the camera`;
@@ -1942,6 +1991,8 @@ async function tryOnOutfit() {
       human = r.image;   // kitas drabužis dedamas ant šio rezultato
     }
     realCache[key] = human;
+    if (realProg) { realProg.done = realProg.total; setProgress(1); }
+    await new Promise(ok => setTimeout(ok, 300));   // trumpai parodom 100 %
     showReal(human);
   } catch (e) {
     showReal(null, e.message === "limit-hour"
