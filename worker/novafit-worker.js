@@ -17,7 +17,7 @@ const ALLOWED_ORIGINS = [
 
 // Limitai (keisk čia, jei reikia)
 const DAY_LIMIT_TRYON = 40;    // tikroviškų peržiūrų per dieną visiems kartu
-const HOUR_LIMIT_PER_IP = 10;  // vienam žmogui per valandą
+const HOUR_LIMIT_PER_IP = 20;  // vienam žmogui per valandą (derinys = 1 užklausa kiekvienam drabužiui)
 const MAX_IMAGE_BYTES = 3_000_000; // ~3 MB vienai nuotraukai
 
 // Apvilkimo modelis. Norint pereiti prie kito (pvz., FASHN) – keičiama tik ši dalis.

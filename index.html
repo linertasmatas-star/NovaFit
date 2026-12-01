@@ -1864,7 +1864,8 @@ async function aiCall(path, body) {
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : {});
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((j.error || "http" + res.status) + (j.detail ? ": " + j.detail : ""));
+  if (!res.ok) throw new Error(j.error === "limit" ? "limit-" + (j.reason || "day")
+                                : (j.error || "http" + res.status) + (j.detail ? ": " + j.detail : ""));
   return j;
 }
 
@@ -1911,8 +1912,10 @@ async function tryOnOutfit() {
     realCache[key] = human;
     showReal(human);
   } catch (e) {
-    showReal(null, e.message === "limit"
-      ? "Šiandien tikroviškų peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
+    showReal(null, e.message === "limit-hour"
+      ? "Šią valandą DI peržiūrų jau daug – pabandyk kitos valandos pradžioje. Ant avataro vis tiek matai, kaip derinys atrodo."
+      : e.message === "limit-day"
+      ? "Šiandien DI peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
       : "Hmm, peržiūra nepavyko. Pabandyk dar kartą po minutės. (Klaida: " + String(e.message || e).slice(0, 140) + ")");
   } finally { realBusy = false; }
 }
