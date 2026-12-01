@@ -239,6 +239,8 @@
   .real-load .pct { margin:0; font-size:15px; line-height:20px; color:#5A5866; font-variant-numeric:tabular-nums; }
   .real-load .step { margin:0; font-size:13px; line-height:18px; color:#5A5866; min-height:18px; }
   .prod .size-btn { align-self:flex-start; min-height:44px; padding:0 2px; font-size:13px; line-height:18px; text-align:left; }
+  .grid.mine .item.own .size-own b, .item.own .size-own b { display:inline; padding:0; font-size:13px; white-space:nowrap; }
+  .item.own .size-own { display:block; width:100%; min-height:40px; padding:0 8px 6px; font-size:13px; line-height:18px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .size-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .fit-list { list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px; }
   .fit-list li { display:grid; grid-template-columns:12px 88px 1fr; align-items:baseline; gap:8px; font-size:15px; line-height:22px; }
@@ -1040,6 +1042,8 @@ function renderWardrobe() {
       </button>
       <button class="mini edit" data-edititem="${i.id}" aria-label="Taisyti" title="Taisyti">${ICON.edit}</button>
       <button class="mini del" data-delitem="${i.id}" aria-label="Ištrinti iš spintos" title="Ištrinti iš spintos">${ICON.del}</button>
+      ${["top", "outer", "bottom"].includes(i.category) ? (() => { const a = brandAdvice(i);
+        return `<button class="link size-own" data-size="${i.id}">${a ? `Dydis <b>${esc(a.size.split(" ")[0])}</b> · ${a.brand.name}` : "Sužinoti dydį"}</button>`; })() : ""}
     </div>`).join("");
   if (!wardrobe.length) html += `<p class="empty">Tavo spinta kol kas tuščia. Nufotografuok pirmą drabužį (geriausia – ant lygaus fono) ir pradėkim!</p>`;
   else if (!items.length) html += `<p class="empty">Šioje kategorijoje savo drabužių dar neturi.</p>`;
@@ -1294,7 +1298,13 @@ function restoreWardrobe() {
     .map(i => ({ id: Number(i.id), name: String(i.name || TYPES[i.type].name), type: i.type,
                  category: TYPES[i.type].category, color: i.color, photo: i.photo,
                  fabric: typeof i.fabric === "string" && i.fabric.startsWith("data:image/") ? i.fabric : null,
-                 pattern: i.pattern !== false }));
+                 pattern: i.pattern !== false,
+                 // Prekė iš parduotuvės: didesnė nuotrauka DI peržiūrai, parduotuvė, kaina, prekės ženklas
+                 ...(typeof i.garment === "string" && i.garment.startsWith("data:image/") ? { garment: i.garment } : {}),
+                 ...(typeof i.shopUrl === "string" && /^https:\/\//.test(i.shopUrl) ? { shopUrl: i.shopUrl } : {}),
+                 ...(typeof i.shopName === "string" ? { shopName: i.shopName.slice(0, 60) } : {}),
+                 ...(typeof i.price === "number" ? { price: i.price } : {}),
+                 ...(typeof i.brand === "string" && BRANDS[i.brand] ? { brand: i.brand } : {}) }));
 }
 
 function restore() {
@@ -1555,7 +1565,8 @@ function saveItem() {
   }
   const name = $("itemName").value.trim() || TYPE_SHORT[type] || TYPES[type].name;
   const data = { name, type, category: TYPES[type].category, color: draft.color, fabric: draft.fabric, pattern: $("itemPattern").checked };
-  if (draft.store) Object.assign(data, { garment: draft.store.garment, shopUrl: draft.store.url, shopName: draft.store.shop, price: draft.store.price });
+  if (draft.store) Object.assign(data, { garment: draft.store.garment, shopUrl: draft.store.url, shopName: draft.store.shop, price: draft.store.price,
+                                          brand: detectBrand(`${draft.store.shop || ""} ${draft.store.url || ""} ${name}`) });
   const before = JSON.stringify(wardrobe);
   let item = wardrobe.find(i => i.id === draft.id);
   if (item) {
@@ -2168,10 +2179,120 @@ function bestSize(item) {
 }
 const chosenSize = item => (item.sizes ? state.sizes[item.id] || bestSize(item) : null);
 
+// ---------- Prekių ženklų KŪNO dydžių lentelės (cm) ----------
+// Jos pasako DYDĮ pagal tavo kūno matmenis, bet ne kaip konkretus modelis sėdės (oversize / aptemptas).
+// Šaltiniai surinkti 2026-12-01. official: true – iš paties ženklo svetainės.
+// Skaičius (ne intervalas) = lentelės taškas; intervalai tarp dydžių skaičiuojami per vidurį.
+const BRANDS = {
+  zara: { name: "Zara", official: false, src: "size.ly suvestinė pagal Zara dydžių vadovą",
+    male: { top: { chest: { S: [89, 93], M: [94, 98], L: [99, 103], XL: [104, 108], XXL: [109, 114] } },
+            bottom: { waist: { "S (EU 44–46)": [71, 80], "M (EU 48–50)": [80, 88], "L (EU 52)": [88, 92], "XL (EU 54)": [92, 101] } } },
+    female: { top: { chest: { XXS: 80, XS: 82, S: 86, M: 90, L: 96, XL: 102 } },
+              bottom: { waist: { XXS: 58, XS: 62, S: 66, M: 70, L: 76, XL: 82 }, hips: { XXS: 86, XS: 90, S: 94, M: 98, L: 104, XL: 110 } } } },
+  hm: { name: "H&M", official: false, src: "H&M moterų – hm.com dydžių vadovas; vyrų – size-charts.com suvestinė",
+    male: { top: { chest: { XS: [78, 86], S: [86, 94], M: [94, 102], L: [102, 110], XL: [110, 118], XXL: [118, 126] } },
+            bottom: { waist: { XS: [66, 74], S: [74, 82], M: [82, 90], L: [90, 98.5], XL: [98.5, 107.5], XXL: [107.5, 116.5] },
+                      hips: { XS: [85.5, 91.5], S: [91.5, 97.5], M: [97.5, 103.5], L: [103.5, 109.5], XL: [109.5, 115.5], XXL: [115.5, 121.5] } } },
+    female: { top: { chest: { XS: [74, 82], S: [82, 90], M: [90, 98], L: [98, 107], XL: [107, 119] } },
+              bottom: { waist: { XS: [58, 66], S: [66, 74], M: [74, 82], L: [82, 91], XL: [91, 103] },
+                        hips: { XS: [82, 90], S: [90, 98], M: [98, 106], L: [106, 114.5], XL: [114.5, 125] } } } },
+  nike: { name: "Nike", official: true, src: "nike.com dydžių lentelės (vyrų – perskaičiuota iš colių)",
+    male: { top: { chest: { XS: [80, 89], S: [89, 95], M: [95, 104], L: [104, 112], XL: [112, 123], XXL: [123, 136] } },
+            bottom: { waist: { XS: [65, 74], S: [74, 81], M: [81, 89], L: [89, 97], XL: [97, 109], XXL: [109, 121] },
+                      hips: { XS: [80, 89], S: [89, 95], M: [95, 104], L: [104, 112], XL: [112, 119], XXL: [119, 128] } } },
+    female: { top: { chest: { XS: [76, 83], S: [83, 90], M: [90, 97], L: [97, 104], XL: [104, 114], XXL: [114, 124] } },
+              bottom: { waist: { XS: [60, 67], S: [67, 74], M: [74, 81], L: [81, 88], XL: [88, 98], XXL: [98, 108] },
+                        hips: { XS: [84, 91], S: [91, 98], M: [98, 105], L: [105, 112], XL: [112, 120], XXL: [120, 128] } } } },
+  adidas: { name: "Adidas", official: true, src: "adidas.com dydžių lentelė (moterų – adidas lentelė per THE ICONIC)",
+    male: { top: { chest: { XS: [83, 86], S: [87, 92], M: [93, 100], L: [101, 108], XL: [109, 118], "2XL": [119, 130] } },
+            bottom: { waist: { XS: [71, 74], S: [75, 80], M: [81, 88], L: [89, 96], XL: [97, 106], "2XL": [107, 119] },
+                      hips: { XS: [82, 85], S: [86, 91], M: [92, 99], L: [100, 107], XL: [108, 116], "2XL": [117, 125] } } },
+    female: { top: { chest: { XS: [77, 82], S: [83, 88], M: [89, 94], L: [95, 101], XL: [102, 109], XXL: [110, 118] } },
+              bottom: { waist: { XS: [61, 66], S: [67, 72], M: [73, 78], L: [79, 85], XL: [86, 94], XXL: [95, 104] },
+                        hips: { XS: [86, 91], S: [92, 97], M: [98, 103], L: [104, 110], XL: [111, 117], XXL: [118, 125] } } } },
+  pullandbear: { name: "Pull&Bear", official: false, src: "looksize.com suvestinė",
+    male: { top: { chest: { XS: [78, 86], S: [86, 94], M: [94, 102], L: [102, 110], XL: [110, 118], XXL: [118, 126] } },
+            bottom: { waist: { "EU 36": 72, "EU 38": 76, "EU 40": 80, "EU 42": 84, "EU 44": 88, "EU 46": 92, "EU 48": 96 } } },
+    female: { top: { chest: { XS: [70, 78], S: [78, 86], M: [86, 94], L: [94, 102], XL: [102, 110] } },
+              bottom: { waist: { "EU 32": 60, "EU 34": 64, "EU 36": 68, "EU 38": 72, "EU 40": 76, "EU 42": 80, "EU 44": 84 },
+                        hips: { "EU 32": 90, "EU 34": 94, "EU 36": 98, "EU 38": 102, "EU 40": 106, "EU 42": 110, "EU 44": 114 } } } },
+  bershka: { name: "Bershka", official: false, src: "looksize.com suvestinė (mažiau patikima – tikrink prekės lentelę)",
+    male: { top: { chest: { XS: 87, S: 93, M: 99, L: 105, XL: 111 } },
+            bottom: { waist: { XS: 70, S: 76, M: 82, L: 88, XL: 94 }, hips: { XS: 87, S: 93, M: 99, L: 105, XL: 111 } } },
+    female: { top: { chest: { XS: 82, S: 88, M: 94, L: 102, XL: 108 } },
+              bottom: { waist: { XS: 60, S: 66, M: 72, L: 79, XL: 85 }, hips: { XS: 88, S: 94, M: 100, L: 108, XL: 114 } } } },
+};
+const MEAS_LT = { chest: "Krūtinė", waist: "Juosmuo", hips: "Klubai" };
+
+// Taškai → intervalai (riba – per vidurį tarp gretimų dydžių)
+function toRanges(m) {
+  const keys = Object.keys(m);
+  if (Array.isArray(m[keys[0]])) return keys.map(k => [k, m[k][0], m[k][1]]);
+  const v = keys.map(k => m[k]);
+  return keys.map((k, i) => {
+    const lo = i ? (v[i - 1] + v[i]) / 2 : v[0] - (v[1] - v[0]) / 2;
+    const hi = i < v.length - 1 ? (v[i] + v[i + 1]) / 2 : v[i] + (v[i] - v[i - 1]) / 2;
+    return [k, Math.round(lo * 10) / 10, Math.round(hi * 10) / 10];
+  });
+}
+function detectBrand(text) {
+  const t = " " + String(text || "").toLowerCase() + " ";
+  if (/zara/.test(t)) return "zara";
+  if (/pull\s*(&|and|&amp;)\s*bear|pullandbear/.test(t)) return "pullandbear";
+  if (/bershka/.test(t)) return "bershka";
+  if (/adidas/.test(t)) return "adidas";
+  if (/nike/.test(t)) return "nike";
+  if (/[^a-z]h\s*&\s*m[^a-z]|[^a-z]hm\.com|[^a-z]h&amp;m[^a-z]/.test(t)) return "hm";
+  return "";
+}
+const brandOf = item => item.brand || detectBrand(`${item.shopName || ""} ${item.name || ""}`);
+// Rekomendacija pagal ženklo KŪNO lentelę: viršui – krūtinė, apačiai – klubai ir juosmuo (imamas didesnis dydis)
+function brandAdvice(item) {
+  const b = BRANDS[brandOf(item)];
+  const part = item.category === "bottom" ? "bottom" : ["top", "outer"].includes(item.category) ? "top" : null;
+  if (!b || !part) return null;
+  const chart = b[state.gender === "male" ? "male" : "female"][part];
+  const rows = [];
+  for (const [meas, m] of Object.entries(chart)) {
+    const r = toRanges(m), val = state[meas];
+    let idx = r.findIndex(([, lo, hi]) => val >= lo && val < hi);
+    const below = val < r[0][1], above = val >= r[r.length - 1][2];
+    if (idx < 0) idx = below ? 0 : r.length - 1;
+    const edge = !below && !above && idx < r.length - 1 && r[idx][2] - val <= 1 ? r[idx + 1][0] : null;
+    rows.push({ meas, val, idx, size: r[idx][0], lo: r[idx][1], hi: r[idx][2], below, above, edge, ranges: r });
+  }
+  const main = rows.reduce((a, x) => (x.idx > a.idx ? x : a), rows[0]);
+  return { brand: b, size: main.size, rows, main };
+}
+
 let sizeItemId = null;
+function renderBrandSheet(item) {
+  const cur = brandOf(item), adv = brandAdvice(item);
+  const chips = Object.entries(BRANDS).map(([k, b]) =>
+    `<button class="chip ${k === cur ? "active" : ""}" data-brand="${k}" aria-pressed="${k === cur}">${b.name}</button>`).join("");
+  let body = `<p style="margin:4px 0 0"><b>${esc(item.name)}</b>${item.shopName ? ` · ${esc(item.shopName)}` : ""}</p>
+    <p class="hint" style="margin-top:12px">Prekės ženklas</p><div class="size-chips" style="margin-top:8px">${chips}</div>`;
+  if (!["top", "outer", "bottom"].includes(item.category)) {
+    body += `<p class="hint" style="margin-top:16px">Šiam drabužio tipui dydžio patarėjo dar nėra.</p>`;
+  } else if (!adv) {
+    body += `<p class="hint" style="margin-top:16px">Pasirink prekės ženklą – pagal jo dydžių lentelę pasakysim, kokio dydžio tau reikia.</p>`;
+  } else {
+    const m = adv.main;
+    body += `<p style="margin:16px 0 0;font-size:20px;line-height:26px"><b>Tau tinka ${esc(adv.size)}</b></p>
+      <ul class="fit-list">${adv.rows.map(x => `<li><span class="dot ${x.below || x.above ? "warn" : "ok"}"></span><span>${MEAS_LT[x.meas]}</span>
+        <span>tu ${x.val} cm → ${esc(x.size)}<small>${esc(x.size)}: ${x.lo}–${x.hi} cm${x.below ? " · tu mažiau nei mažiausias dydis" : x.above ? " · tu daugiau nei didžiausias dydis" : ""}</small></span></li>`).join("")}</ul>
+      ${m.edge ? `<p class="hint" style="margin-top:12px">Esi ant ribos tarp ${esc(m.size)} ir ${esc(m.edge)}: aptempčiau – ${esc(m.size)}, laisviau – ${esc(m.edge)}.</p>` : ""}
+      <p class="hint" style="margin-top:12px">Pagal ${adv.brand.name} <b>kūno</b> dydžių lentelę. Ji pasako dydį, bet ne kaip konkretus modelis sėdės – oversize drabužis bus laisvesnis.
+        Šaltinis: ${esc(adv.brand.src)}${adv.brand.official ? "" : " – gali šiek tiek skirtis nuo prekės lentelės"}.</p>`;
+  }
+  body += `<button class="btn btn-secondary" id="sizeMeasures" style="width:100%;margin-top:12px">Patikslinti mano matmenis</button>`;
+  $("sizeBody").innerHTML = body;
+}
+
 function openSizeSheet(id) { sizeItemId = id; renderSizeSheet(); $("sizeSheet").hidden = false; }
 function renderSizeSheet() {
-  const item = byId(sizeItemId); if (!item || !item.sizes) return;
+  const item = byId(sizeItemId); if (!item) return;
+  if (!item.sizes) { renderBrandSheet(item); return; }
   const best = bestSize(item), cur = chosenSize(item), z = fitZones(item, cur);
   const unit = v => (v == null ? "" : `${v} cm`);
   $("sizeBody").innerHTML = `
@@ -2416,6 +2537,11 @@ document.addEventListener("click", e => {
   if (d.close === "addSheet") { closeAddSheet(); return; }
   if (d.close === "sizeSheet") { $("sizeSheet").hidden = true; return; }
   if (d.size) { openSizeSheet(Number(d.size)); return; }
+  if (d.brand) {
+    const it = wardrobe.find(i => i.id === sizeItemId);
+    if (it) { it.brand = d.brand; persistWardrobe(); renderSizeSheet(); renderWardrobe(); }
+    return;
+  }
   if (d.pickSize) { state.sizes[sizeItemId] = d.pickSize; persist(); renderSizeSheet(); renderShop(); return; }
   if (el.id === "sizeMeasures") { $("sizeSheet").hidden = true; $("editMeasures").click(); return; }
   if (d.itype) { draft.type = d.itype; $("itemMsg").textContent = ""; renderTypeChips(); return; }
