@@ -241,6 +241,17 @@
   .prod .size-btn { align-self:flex-start; min-height:44px; padding:0 2px; font-size:13px; line-height:18px; text-align:left; }
   .grid.mine .item.own .size-own b, .item.own .size-own b { display:inline; padding:0; font-size:13px; white-space:nowrap; }
   .item.own .size-own { display:block; width:100%; min-height:40px; padding:0 8px 6px; font-size:13px; line-height:18px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pf-card { margin-top:16px; display:flex; flex-direction:column; gap:12px; }
+  .pf-card h2 { margin:0; }
+  .pf-row { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px; font-size:15px; }
+  .pf-step { display:flex; align-items:center; gap:8px; }
+  .pf-step b { min-width:64px; text-align:center; font:600 20px/26px "Space Grotesk", Manrope, sans-serif; font-variant-numeric:tabular-nums; }
+  .pf-shoe { border-top:1px solid var(--line); padding-top:12px; }
+  .pf-sizes { display:grid; grid-template-columns:1fr 84px 84px; gap:8px 12px; align-items:center; font-size:15px; }
+  .pf-sizes small { font-size:13px; color:var(--muted); }
+  .pf-sizes small:not(:first-child) { text-align:center; }
+  .pf-sizes b { height:40px; border-radius:12px; background:var(--surface-2); display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .pf-danger { min-height:48px; border:0; background:none; color:var(--error); font-size:15px; font-weight:600; text-align:left; padding:0; }
   .size-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .fit-list { list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px; }
   .fit-list li { display:grid; grid-template-columns:12px 88px 1fr; align-items:baseline; gap:8px; font-size:15px; line-height:22px; }
@@ -464,7 +475,7 @@
 <header class="top">
   <h1 class="sr">NovaFit</h1>
   <button class="home" id="home" title="Į pradžią"><img class="logo" src="assets/logo.png" alt="NovaFit – į pradžią"></button>
-  <button class="me-btn" id="editMeasures" title="Keisti matmenis"><span id="measureSummary"></span>
+  <button class="me-btn" id="editMeasures" title="Profilis ir dydžiai"><span id="measureSummary"></span>
     <svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg></button>
 </header>
 
@@ -550,6 +561,30 @@
     <div class="view" id="view-saved" hidden>
       <div class="section-head"><h2>Mano deriniai</h2></div>
       <div class="saved" id="saved"></div>
+    </div>
+    <!-- PROFILIS: matmenys, dydžiai, duomenys -->
+    <div class="view" id="view-profile" hidden>
+      <div class="section-head"><h2>Profilis</h2><button class="link" id="pfAvatar">Peržiūrėti avatarą</button></div>
+      <div class="card pf-card">
+        <h2>Mano matmenys</h2>
+        <div class="seg" id="pfGender" role="group" aria-label="Figūra"></div>
+        <div id="pfMeasures"></div>
+        <p class="hint">Matmenys matomi tik tau ir saugomi tik šiame telefone.</p>
+      </div>
+      <div class="card pf-card">
+        <h2>Mano dydžiai</h2>
+        <p class="hint" style="margin:0">Kaip mėgsti, kad sėdėtų?</p>
+        <div class="seg" id="pfFit" role="group" aria-label="Kaip sėdi"></div>
+        <div class="pf-sizes" id="pfSizes"></div>
+        <p class="hint" id="pfFitNote"></p>
+        <div class="pf-row pf-shoe"><span>Avalynė (EU)</span>
+          <span class="pf-step"><button class="icon-btn" data-pf="shoe" data-pd="-1" aria-label="Avalynė: mažesnis"></button>
+            <b id="pfShoe"></b><button class="icon-btn" data-pf="shoe" data-pd="1" aria-label="Avalynė: didesnis"></button></span></div>
+      </div>
+      <div class="card pf-card">
+        <button class="pf-danger" id="pfDelete">Ištrinti mano duomenis</button>
+        <p class="hint" id="pfDeleteMsg"></p>
+      </div>
     </div>
   </section>
 </main>
@@ -788,9 +823,11 @@ const state = {
   tab: "catalog",   // "catalog" (pavyzdinis katalogas) arba "mine" (mano spinta)
   // Papildomi matmenys (nebūtini). DĖMESIO: kol kas avataro nekeičia – figūra parenkama tik pagal lytį, ūgį ir svorį.
   arm: 60, waist: 72, hips: 96, chest: 94,
+  fitPref: "normal", // kaip mėgsta, kad sėdėtų: "tight" | "normal" | "loose"
+  shoe: 42,          // avalynės dydis (EU)
   sizes: {},        // parduotuvės prekės id → vartotojo pasirinktas dydis
   tint: {},         // spalvos peržiūra: { top: "#hex" } – kaip atrodytų kitos spalvos drabužis
-  view: "look",     // apatinio meniu skiltis: "look" (derinys), "closet" (spinta), "saved" (deriniai)
+  view: "look",     // skiltis: "look" (derinys), "closet" (spinta), "shop", "saved" (deriniai), "profile" (profilis)
   lastOccasion: null,
   mode: "2d",       // avataro vaizdas: "2d" (paveikslėliai) arba "3d" (three.js)
   onboarded: false  // ar jau praėjo pradžios žingsnius
@@ -1272,7 +1309,8 @@ function persist() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       profile: { gender: state.gender, height: state.height, weight: state.weight,
-                 arm: state.arm, waist: state.waist, hips: state.hips, chest: state.chest, onboarded: state.onboarded },
+                 arm: state.arm, waist: state.waist, hips: state.hips, chest: state.chest, onboarded: state.onboarded,
+                 fitPref: state.fitPref, shoe: state.shoe },
       sizes: state.sizes,
       current: state.worn,
       tint: state.tint,
@@ -1317,6 +1355,8 @@ function restore() {
   if (p.height) state.height = clamp(p.height, 140, 210);
   if (p.weight) state.weight = clamp(p.weight, 40, 150);
   for (const f of ["arm", "waist", "hips", "chest"]) if (p[f]) state[f] = clamp(p[f], MEASURES[f][0], MEASURES[f][1]);
+  if (["tight", "normal", "loose"].includes(p.fitPref)) state.fitPref = p.fitPref;
+  if (p.shoe) state.shoe = clamp(p.shoe, 30, 50);
   state.onboarded = !!p.onboarded;
   state.worn = cleanWorn(data.current);
   state.tint = cleanTint(data.tint);
@@ -2255,14 +2295,17 @@ function brandAdvice(item) {
   const rows = [];
   for (const [meas, m] of Object.entries(chart)) {
     const r = toRanges(m), val = state[meas];
-    let idx = r.findIndex(([, lo, hi]) => val >= lo && val < hi);
+    // Pirmas dydis, kurio riba dar neviršyta; jei lentelėje tarp dydžių tarpas – priskiriam mažesniam
+    let idx = val < r[0][1] ? -1 : r.findIndex(([, , hi], i) => val < hi || (i < r.length - 1 && val < r[i + 1][1]));
     const below = val < r[0][1], above = val >= r[r.length - 1][2];
     if (idx < 0) idx = below ? 0 : r.length - 1;
     const edge = !below && !above && idx < r.length - 1 && r[idx][2] - val <= 1 ? r[idx + 1][0] : null;
     rows.push({ meas, val, idx, size: r[idx][0], lo: r[idx][1], hi: r[idx][2], below, above, edge, ranges: r });
   }
   const main = rows.reduce((a, x) => (x.idx > a.idx ? x : a), rows[0]);
-  return { brand: b, size: main.size, rows, main };
+  // Mėgsta laisviau – viršui vienu dydžiu didesnį (jei toks yra)
+  const shifted = state.fitPref === "loose" && part === "top" && main.idx < main.ranges.length - 1;
+  return { brand: b, size: shifted ? main.ranges[main.idx + 1][0] : main.size, rows, main, shifted };
 }
 
 let sizeItemId = null;
@@ -2281,7 +2324,8 @@ function renderBrandSheet(item) {
     body += `<p style="margin:16px 0 0;font-size:20px;line-height:26px"><b>Tau tinka ${esc(adv.size)}</b></p>
       <ul class="fit-list">${adv.rows.map(x => `<li><span class="dot ${x.below || x.above ? "warn" : "ok"}"></span><span>${MEAS_LT[x.meas]}</span>
         <span>tu ${x.val} cm → ${esc(x.size)}<small>${esc(x.size)}: ${x.lo}–${x.hi} cm${x.below ? " · tu mažiau nei mažiausias dydis" : x.above ? " · tu daugiau nei didžiausias dydis" : ""}</small></span></li>`).join("")}</ul>
-      ${m.edge ? `<p class="hint" style="margin-top:12px">Esi ant ribos tarp ${esc(m.size)} ir ${esc(m.edge)}: aptempčiau – ${esc(m.size)}, laisviau – ${esc(m.edge)}.</p>` : ""}
+      ${adv.shifted ? `<p class="hint" style="margin-top:12px">Mėgsti laisviau, todėl siūlome vienu dydžiu didesnį nei pagal lentelę (${esc(m.size)}).</p>` : ""}
+      ${m.edge && !adv.shifted ? `<p class="hint" style="margin-top:12px">Esi ant ribos tarp ${esc(m.size)} ir ${esc(m.edge)}: aptempčiau – ${esc(m.size)}, laisviau – ${esc(m.edge)}.</p>` : ""}
       <p class="hint" style="margin-top:12px">Pagal ${adv.brand.name} <b>kūno</b> dydžių lentelę. Ji pasako dydį, bet ne kaip konkretus modelis sėdės – oversize drabužis bus laisvesnis.
         Šaltinis: ${esc(adv.brand.src)}${adv.brand.official ? "" : " – gali šiek tiek skirtis nuo prekės lentelės"}.</p>`;
   }
@@ -2366,8 +2410,38 @@ function renderShop() {
      <p class="hint">Demonstracija: parduotuvės, kainos ir užsakymas išgalvoti.</p>`;
 }
 
+// ===================== PROFILIS =====================
+// Matmenys, dydžiai pagal ženklų lenteles, avalynė, duomenų ištrynimas. Viskas saugoma tik šiame įrenginyje.
+const PF_FIELDS = ["height", "weight", "chest", "waist", "hips", "arm"];
+let pfDeleteArmed = 0;
+function renderProfile() {
+  if (state.view !== "profile") return;
+  const seg = (attr, list, cur) => list.map(([k, l]) =>
+    `<button class="${cur === k ? "active" : ""}" data-${attr}="${k}" aria-pressed="${cur === k}">${l}</button>`).join("");
+  $("pfGender").innerHTML = seg("pgender", [["male", "Vyras"], ["female", "Moteris"]], state.gender);
+  $("pfFit").innerHTML = seg("pfit", [["tight", "Aptemptai"], ["normal", "Įprastai"], ["loose", "Laisvai"]], state.fitPref);
+  $("pfMeasures").innerHTML = PF_FIELDS.map(f => {
+    const [, , unit, name] = MEASURES[f];
+    return `<div class="pf-row"><span>${name}</span><span class="pf-step">
+      <button class="icon-btn" data-pf="${f}" data-pd="-1" aria-label="${name}: mažiau">${ICON.minus}</button>
+      <b>${state[f]} ${unit}</b>
+      <button class="icon-btn" data-pf="${f}" data-pd="1" aria-label="${name}: daugiau">${ICON.plus}</button></span></div>`;
+  }).join("");
+  const short = sz => (sz || "–").replace(/ \(.*\)$/, "");
+  $("pfSizes").innerHTML = `<small>Ženklas</small><small>Viršus</small><small>Apačia</small>` +
+    Object.entries(BRANDS).map(([k, b]) => {
+      const t = brandAdvice({ category: "top", brand: k }), bt = brandAdvice({ category: "bottom", brand: k });
+      return `<span>${b.name}</span><b title="${esc(t ? t.size : "")}">${esc(short(t && t.size))}</b><b title="${esc(bt ? bt.size : "")}">${esc(short(bt && bt.size))}</b>`;
+    }).join("");
+  $("pfFitNote").textContent = state.fitPref === "loose" ? "Mėgsti laisviau – viršui siūlome vienu dydžiu didesnį."
+    : state.fitPref === "tight" ? "Mėgsti aptempčiau – kai esi ant ribos, rinkis mažesnį."
+    : "Dydžiai pagal kiekvieno ženklo kūno lentelę ir tavo matmenis.";
+  $("pfShoe").textContent = state.shoe;
+  document.querySelectorAll('[data-pf="shoe"]').forEach(b => { b.innerHTML = b.dataset.pd === "1" ? ICON.plus : ICON.minus; });
+}
+
 function renderView() {
-  for (const v of ["look", "closet", "shop", "saved"]) $("view-" + v).hidden = state.view !== v;
+  for (const v of ["look", "closet", "shop", "saved", "profile"]) $("view-" + v).hidden = state.view !== v;
   document.querySelectorAll(".dock [data-view]").forEach(b => {
     const on = b.dataset.view === state.view;
     b.classList.toggle("active", on);
@@ -2416,7 +2490,7 @@ function renderMode() {
 function render() {
   renderStylist();
   renderTabs(); renderFilters(); renderCatalog(); renderShop(); renderGenders(); renderMeasures(); renderAvatar(); renderWornList();
-  renderSwatches(); renderView(); renderMode(); update3d();
+  renderSwatches(); renderView(); renderProfile(); renderMode(); update3d();
   persist();   // atsimenam matmenis ir dabartinį derinį
 }
 
@@ -2491,7 +2565,24 @@ document.addEventListener("click", e => {
   }
   if (el.id === "onbDone") { closeOnboarding(); return; }
   if (el.id === "home") { editing = false; showStep("hello"); return; }
-  if (el.id === "editMeasures") { editing = true; showStep("measures"); return; }
+  if (el.id === "editMeasures") { state.view = "profile"; renderView(); renderProfile(); window.scrollTo({ top: 0 }); return; }
+  if (el.id === "pfAvatar") { state.view = "look"; renderView(); window.scrollTo({ top: 0 }); return; }
+  if (d.pf) {
+    const f = d.pf, [min, max] = f === "shoe" ? [30, 50] : MEASURES[f];
+    state[f] = clamp(state[f] + Number(d.pd), min, max);
+    render(); return;
+  }
+  if (d.pgender) { state.gender = d.pgender; render(); return; }
+  if (d.pfit) { state.fitPref = d.pfit; render(); return; }
+  if (el.id === "pfDelete") {
+    if (Date.now() - pfDeleteArmed > 6000) {
+      pfDeleteArmed = Date.now();
+      $("pfDeleteMsg").textContent = "Spausk dar kartą – bus ištrinti matmenys, spinta, deriniai ir krepšelis. Atšaukti nebus galima.";
+      return;
+    }
+    try { [STORE_KEY, WARDROBE_KEY, CART_KEY].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    location.reload(); return;
+  }
   if (d.stepField) {
     const f = d.stepField, [min, max] = MEASURES[f];
     state[f] = clamp(state[f] + Number(d.delta), min, max);
@@ -2543,7 +2634,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (d.pickSize) { state.sizes[sizeItemId] = d.pickSize; persist(); renderSizeSheet(); renderShop(); return; }
-  if (el.id === "sizeMeasures") { $("sizeSheet").hidden = true; $("editMeasures").click(); return; }
+  if (el.id === "sizeMeasures") { $("sizeSheet").hidden = true; state.view = "profile"; renderView(); renderProfile(); window.scrollTo({ top: 0 }); return; }
   if (d.itype) { draft.type = d.itype; $("itemMsg").textContent = ""; renderTypeChips(); return; }
   if (el.id === "itemCancel") { closeItemForm(); return; }
   if (el.id === "itemSave") { saveItem(); return; }
