@@ -8,6 +8,7 @@
 //     Visi tau prieinami modeliai: atidaryk /models
 //   Replicate (atsarginis): REPLICATE_API_TOKEN
 // Limitų skaitliukai: KV saugykla, pririšta pavadinimu LIMITS.
+// /product?url=… – perskaito parduotuvės prekės puslapį (pavadinimas, nuotrauka, kaina).
 
 const ALLOWED_ORIGINS = [
   'https://linertasmatas-star.github.io',
@@ -59,6 +60,13 @@ export default {
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: 'forbidden' }, 403);
 
     try {
+      // Prekė iš internetinės parduotuvės
+      if (url.pathname === '/product' && request.method === 'GET') {
+        const limit = await countLimit(request, env, 'prod', 30);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        return json(await readProduct(url.searchParams.get('url') || ''));
+      }
+
       // Pradėti apvilkimą
       if (url.pathname === '/tryon' && request.method === 'POST') {
         const body = await request.json();
@@ -178,6 +186,101 @@ async function toBlob(v) {
   const r = await fetch(v);
   if (!r.ok) throw new Error('garment_fetch');
   return await r.blob();
+}
+
+// ---------- Prekės puslapio skaitymas ----------
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+function safeUrl(raw) {
+  let u; try { u = new URL(String(raw).trim()); } catch (e) { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const h = u.hostname.toLowerCase();
+  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || /^[\d.]+$/.test(h) || h.includes(':')) return null;
+  u.protocol = 'https:';
+  return u;
+}
+
+async function fetchLimited(u, accept, maxBytes) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(u, { headers: { 'User-Agent': UA, 'Accept': accept, 'Accept-Language': 'lt,en;q=0.8' }, redirect: 'follow', signal: ctl.signal });
+    if (!r.ok) return { status: r.status };
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > maxBytes) return { status: 413 };
+    return { status: 200, buf, type: r.headers.get('content-type') || '', url: r.url };
+  } catch (e) { return { status: 0 }; } finally { clearTimeout(t); }
+}
+
+const decodeHtml = (t) => String(t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+function meta(html, key) {
+  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]*>`, 'i'); const m = html.match(re);
+  if (!m) return '';
+  const c = m[0].match(/content=["']([^"']*)["']/i); return c ? decodeHtml(c[1]) : '';
+}
+function jsonLdProduct(html) {
+  const blocks = html.match(/<script[^>]+application\/ld\+json[^>]*>[\s\S]*?<\/script>/gi) || [];
+  for (const b of blocks) {
+    let data; try { data = JSON.parse(b.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '')); } catch (e) { continue; }
+    const list = [].concat(data['@graph'] || data);
+    for (const d of list) {
+      const t = [].concat(d && d['@type']);
+      if (t.includes('Product') || t.includes('ProductGroup')) return d;
+    }
+  }
+  return null;
+}
+
+async function readProduct(raw) {
+  const u = safeUrl(raw);
+  if (!u) return { error: 'bad_url' };
+  const page = await fetchLimited(u.href, 'text/html,application/xhtml+xml', 3_000_000);
+  if (page.status !== 200) return { error: 'blocked', detail: 'puslapis atsakė ' + page.status };
+  const html = new TextDecoder().decode(page.buf);
+  const ld = jsonLdProduct(html);
+  const ldImg = ld && [].concat(ld.image || [])[0];
+  const offer = ld && [].concat(ld.offers || [])[0];
+  let name = (ld && ld.name) || meta(html, 'og:title') || meta(html, 'twitter:title') || decodeHtml((html.match(/<title>([^<]*)<\/title>/i) || [])[1]);
+  let image = (typeof ldImg === 'string' ? ldImg : ldImg && ldImg.url) || meta(html, 'og:image') || meta(html, 'twitter:image');
+  let price = (offer && (offer.price || offer.lowPrice)) || meta(html, 'product:price:amount') || meta(html, 'og:price:amount');
+  let currency = (offer && offer.priceCurrency) || meta(html, 'product:price:currency') || meta(html, 'og:price:currency');
+
+  // Shopify parduotuvės: patikimiausia – prekės .json
+  if ((!image || !name) && /\/products\//.test(u.pathname) && /shopify/i.test(html)) {
+    const j = await fetchLimited(u.origin + u.pathname.replace(/\/$/, '') + '.json', 'application/json', 2_000_000);
+    if (j.status === 200) {
+      try {
+        const p = JSON.parse(new TextDecoder().decode(j.buf)).product;
+        name = name || p.title; image = image || (p.image && p.image.src);
+        price = price || (p.variants && p.variants[0] && p.variants[0].price);
+      } catch (e) {}
+    }
+  }
+  if (!image) return { error: 'no_image', name: name || null };
+  const imgUrl = new URL(image, page.url || u.href).href;
+  const img = await fetchLimited(imgUrl, 'image/avif,image/webp,image/jpeg,image/png,image/*', 6_000_000);
+  if (img.status !== 200 || !/^image\//.test(img.type)) return { error: 'no_image', name: name || null };
+  const b64 = toBase64(new Uint8Array(img.buf));
+  return {
+    name: String(name || '').slice(0, 120), price: price ? Number(price) || null : null, currency: currency || null,
+    shop: u.hostname.replace(/^www\./, ''), url: u.href, imageUrl: imgUrl,
+    image: `data:${img.type.split(';')[0]};base64,${b64}`,
+  };
+}
+function toBase64(bytes) {
+  let s = ''; const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+
+// Paprastas skaitliukas vienam IP per valandą (atskirai kiekvienai funkcijai)
+async function countLimit(request, env, kind, max) {
+  if (!env.LIMITS) return null;
+  const hour = new Date().toISOString().slice(0, 13);
+  const key = `${kind}:${await hash(request.headers.get('CF-Connecting-IP') || 'unknown')}:${hour}`;
+  const n = Number((await env.LIMITS.get(key)) || 0);
+  if (n >= max) return 'hour';
+  await env.LIMITS.put(key, String(n + 1), { expirationTtl: 60 * 60 * 2 });
+  return null;
 }
 
 function isImage(v) {
