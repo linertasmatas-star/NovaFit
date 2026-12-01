@@ -9,6 +9,9 @@
 //   Replicate (atsarginis): REPLICATE_API_TOKEN
 // Limitų skaitliukai: KV saugykla, pririšta pavadinimu LIMITS.
 // /product?url=… – perskaito parduotuvės prekės puslapį (pavadinimas, nuotrauka, kaina).
+// /stores – kurios Shopify parduotuvės pasiekiamos (atidaryk naršyklėje).
+// /discover?cat=top|bottom|outer&size=M&gender=male|female – tikros prekės iš parduotuvių sąrašo (STORES).
+// /image?url=… – prekės nuotrauka (tik iš parduotuvių sąrašo ir Shopify CDN), kad ją galėtų naudoti DI.
 // /analyze – DI (Nexos) perskaito prekės ekrano kopiją: pavadinimas, kaina, tipas, kur drabužis.
 //   NEXOS_VISION_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
 
@@ -53,6 +56,13 @@ export default {
                     replicate: !!env.REPLICATE_API_TOKEN, limits: !!env.LIMITS });
     }
 
+    // Kurios parduotuvės veikia (atidaryk naršyklėje)
+    if (url.pathname === '/stores') {
+      const lists = await Promise.all(STORES.map((st) => storeProducts(env, st, url.searchParams.get('fresh') === '1')));
+      return json({ stores: STORES.map((st, i) => ({ name: st.name, domain: st.domain, ok: lists[i].ok,
+        products: lists[i].items.length, error: lists[i].error || undefined })) });
+    }
+
     // Kokie Nexos modeliai prieinami (tik pavadinimai, be rakto)
     if (url.pathname === '/models') {
       if (!env.NEXOS_API_KEY) return json({ error: 'no NEXOS_API_KEY' }, 400);
@@ -69,6 +79,18 @@ export default {
         const limit = await countLimit(request, env, 'prod', 30);
         if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
         return json(await readProduct(url.searchParams.get('url') || ''));
+      }
+
+      // Atrasti: tikros prekės iš Shopify parduotuvių
+      if (url.pathname === '/discover' && request.method === 'GET') {
+        const limit = await countLimit(request, env, 'disc', 120);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        return json(await discover(env, url.searchParams));
+      }
+      if (url.pathname === '/image' && request.method === 'GET') {
+        const limit = await countLimit(request, env, 'img', 120);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        return json(await proxyImage(url.searchParams.get('url') || ''));
       }
 
       // Ekrano kopijos skaitymas su DI
@@ -201,6 +223,104 @@ async function toBlob(v) {
   const r = await fetch(v);
   if (!r.ok) throw new Error('garment_fetch');
   return await r.blob();
+}
+
+// ---------- Atrasti: Shopify parduotuvės ----------
+// Viešas kiekvienos Shopify parduotuvės prekių sąrašas: https://<domenas>/products.json
+// lt: true – lietuviškas prekės ženklas. cur – kokia valiuta rodomos kainos (products.json valiutos nenurodo).
+const STORES = [
+  { name: 'SHMUTKE', domain: 'shmutke.eu', lt: true, cur: 'EUR' },
+  { name: 'Lithuania Strong', domain: 'lithuaniastrong.com', lt: true, cur: 'USD' },
+  { name: 'InAvati', domain: 'inavati.com', lt: true, cur: 'EUR' },
+  { name: 'The Knotty Ones', domain: 'www.theknottyones.com', lt: true, cur: 'EUR' },
+  { name: 'Stüssy', domain: 'eu.stussy.com', cur: 'EUR' },
+  { name: 'Represent', domain: 'representclo.com', cur: 'GBP' },
+  { name: 'Daily Paper', domain: 'www.dailypaperclothing.com', cur: 'EUR' },
+  { name: 'Pangaia', domain: 'pangaia.com', cur: 'EUR' },
+  { name: 'Princess Polly', domain: 'eu.princesspolly.com', cur: 'EUR' },
+  { name: 'Sporty & Rich', domain: 'sportyandrich.com', cur: 'USD' },
+];
+const STORE_HOURS = 6;   // kas kiek valandų iš naujo imame prekes
+
+function shopType(t) {
+  t = ' ' + String(t || '').toLowerCase() + ' ';
+  const R = [[/hood|kapiš|gobtuv/, 'hoodie'], [/oversize[d]? t|boxy t|oversized tee/, 'oversize'], [/t-shirt|\btee\b|marškinėl/, 'tshirt'],
+    [/sweatshirt|crewneck|crew neck|sweater|jumper|knit|cardigan|megztin|džemper/, 'sweater'], [/shirt|blouse|marškin|palaidin/, 'shirt'],
+    [/jean|denim pant|džins/, 'jeans'], [/wide|baggy|cargo|plačios/, 'widepants'], [/trouser|chino|pant|kelnės|jogger|sweatpant/, 'trousers'],
+    [/short|šort/, 'shorts'], [/skirt|sijon/, 'skirt'], [/coat|trench|palt/, 'coat'], [/jacket|bomber|puffer|parka|striuk|blazer|švark/, 'jacket']];
+  const hit = R.find(([re]) => re.test(t));
+  return hit ? hit[1] : '';
+}
+const CAT_OF = { hoodie: 'top', oversize: 'top', tshirt: 'top', sweater: 'top', shirt: 'top', jeans: 'bottom', widepants: 'bottom',
+  trousers: 'bottom', shorts: 'bottom', skirt: 'bottom', coat: 'outer', jacket: 'outer' };
+const SIZE_WORD = { 'extra small': 'XS', 'small': 'S', 'medium': 'M', 'large': 'L', 'extra large': 'XL', 'xxl': 'XXL', '2xl': 'XXL', 'xx-large': 'XXL', 'x-large': 'XL', 'x-small': 'XS' };
+function normSize(v) {
+  const s = String(v || '').trim(); const l = s.toLowerCase();
+  if (SIZE_WORD[l]) return SIZE_WORD[l];
+  if (/^(xxs|xs|s|m|l|xl|xxl|xxxl)$/i.test(s)) return s.toUpperCase();
+  const w = s.match(/^w?(\d{2})(\s*[\/x]\s*l?\d{2})?$/i); if (w) return 'W' + w[1];
+  return s.toUpperCase().slice(0, 12);
+}
+
+async function storeProducts(env, st, fresh) {
+  const key = 'shop:' + st.domain;
+  if (env.LIMITS && !fresh) {
+    const c = await env.LIMITS.get(key, 'json');
+    if (c) return c;
+  }
+  const r = await fetchLimited(`https://${st.domain}/products.json?limit=250`, 'application/json', 8_000_000);
+  let out = { ok: false, items: [], error: 'atsakė ' + r.status };
+  if (r.status === 200) {
+    try {
+      const data = JSON.parse(new TextDecoder().decode(r.buf));
+      const items = [];
+      for (const p of data.products || []) {
+        const type = shopType(`${p.title} ${p.product_type} ${(p.tags || []).join(' ')}`);
+        const img = p.images && p.images[0] && p.images[0].src;
+        if (!type || !img) continue;
+        const sizeOpt = (p.options || []).findIndex((o) => /size|dydis|größe|taille/i.test(o.name || ''));
+        const sizes = {};
+        for (const v of p.variants || []) {
+          const val = sizeOpt >= 0 ? v['option' + (sizeOpt + 1)] : v.option1;
+          if (!val) continue;
+          const n = normSize(val); sizes[n] = sizes[n] || !!v.available;
+        }
+        const txt = `${p.title} ${p.product_type} ${(p.tags || []).join(' ')}`.toLowerCase();
+        const gender = /\bwom[ae]n|moter|ladies|female/.test(txt) ? 'female' : /\bmen\b|\bmens\b|vyr|male/.test(txt) ? 'male' : 'unisex';
+        items.push({ id: st.domain + ':' + p.id, title: String(p.title).slice(0, 90), store: st.name, lt: !!st.lt, type, cat: CAT_OF[type],
+          gender, price: Number((p.variants && p.variants[0] && p.variants[0].price) || 0) || null, cur: st.cur,
+          img: img.replace(/(\.[a-z]+)(\?|$)/i, '$1$2').split('?')[0] + '?width=600',
+          url: `https://${st.domain}/products/${p.handle}`, sizes });
+      }
+      out = { ok: true, items };
+    } catch (e) { out = { ok: false, items: [], error: 'neperskaitoma' }; }
+  }
+  if (env.LIMITS) await env.LIMITS.put(key, JSON.stringify(out), { expirationTtl: out.ok ? STORE_HOURS * 3600 : 1800 });
+  return out;
+}
+
+async function discover(env, q) {
+  const cat = q.get('cat') || '', size = (q.get('size') || '').toUpperCase(), gender = q.get('gender') || '', onlyLt = q.get('lt') === '1';
+  const lists = await Promise.all(STORES.map((st) => storeProducts(env, st, false)));
+  // Po kelias prekes iš kiekvienos parduotuvės paeiliui – kad nevyrautų viena
+  const pools = lists.map((l) => l.items.filter((i) =>
+    (!cat || i.cat === cat) && (!onlyLt || i.lt) &&
+    (!gender || i.gender === 'unisex' || i.gender === gender) &&
+    (!size || i.sizes[size] === true || Object.keys(i.sizes).length === 0)));
+  const out = [];
+  for (let round = 0; out.length < 60 && pools.some((p) => p.length > round); round++)
+    for (const p of pools) if (p[round] && out.length < 60) out.push(p[round]);
+  return { items: out, stores: lists.filter((l) => l.ok).length };
+}
+
+async function proxyImage(raw) {
+  const u = safeUrl(raw);
+  if (!u) return { error: 'bad_url' };
+  const okHost = u.hostname === 'cdn.shopify.com' || STORES.some((s) => u.hostname === s.domain || u.hostname.endsWith('.' + s.domain.replace(/^www\./, '')));
+  if (!okHost) return { error: 'host' };
+  const img = await fetchLimited(u.href, 'image/avif,image/webp,image/jpeg,image/png,image/*', 6_000_000);
+  if (img.status !== 200 || !/^image\//.test(img.type)) return { error: 'no_image' };
+  return { image: `data:${img.type.split(';')[0]};base64,${toBase64(new Uint8Array(img.buf))}` };
 }
 
 // ---------- Ekrano kopijos skaitymas (Nexos, vaizdą suprantantis modelis) ----------

@@ -217,6 +217,12 @@
   .prod .acts .btn { height:44px; padding:0 8px; font-size:14px; border-radius:12px; }
   .prod .acts .icon-btn { border-radius:12px; }
   /* Plūduriuojanti juosta virš apatinio meniu: matosi, kad ir kur nuslinkta */
+  #discFilters { margin:4px 0 12px; }
+  .prod .lt { position:absolute; top:14px; right:14px; padding:2px 8px; border-radius:6px; background:rgba(22,21,27,.85); color:var(--ink); font-size:13px; }
+  .prod .fit { font-size:13px; line-height:18px; padding:0 2px; }
+  .prod .fit.yes { color:var(--success); } .prod .fit.no { color:var(--muted); }
+  .prod .acts a.icon-btn { display:flex; align-items:center; justify-content:center; text-decoration:none; color:var(--ink); }
+  .disc-state { grid-column:1/-1; }
   .shop-real { position:sticky; bottom:calc(96px + env(safe-area-inset-bottom)); z-index:5; margin-top:12px;
                display:flex; align-items:center; gap:12px; padding:8px 8px 8px 16px; border-radius:16px;
                background:var(--surface-2); border:1px solid var(--line); }
@@ -551,10 +557,19 @@
     <!-- PARDUOTUVĖS (demonstracinė imitacija) -->
     <div class="view" id="view-shop" hidden>
       <div class="section-head"><h2>Parduotuvės</h2><span class="label" style="font-weight:500">Pasimatuok prieš pirkdamas</span></div>
-      <div class="chips" id="shopFilters"></div>
-      <div class="shop-grid" id="shopGrid"></div>
+      <div class="tabs" id="shopTabs" role="tablist"></div>
+      <!-- ATRASTI: tikros prekės iš Shopify parduotuvių (per tarpininką) -->
+      <div id="discover">
+        <div class="chips" id="discFilters"></div>
+        <div class="shop-grid" id="discGrid"></div>
+        <p class="hint" id="discNote"></p>
+      </div>
+      <div id="demoShop" hidden>
+        <div class="chips" id="shopFilters"></div>
+        <div class="shop-grid" id="shopGrid"></div>
+      </div>
       <div class="shop-real" id="shopReal" hidden></div>
-      <div class="card cart" id="cart"></div>
+      <div class="card cart" id="cart" hidden></div>
     </div>
 
     <!-- MANO DERINIAI -->
@@ -2360,7 +2375,92 @@ let shopFilter = "all", orderDone = false;
 const eur = n => n.toFixed(2).replace(".", ",") + " €";
 function persistCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} }
 
+// ===================== ATRASTI (tikros prekės iš Shopify parduotuvių) =====================
+// Tarpininkas surenka prekes iš parduotuvių sąrašo (worker STORES), čia – filtrai, tavo dydis ir „Pasimatuoti“.
+let shopTab = "discover";
+const disc = { cat: "", mine: true, lt: false, cache: {}, loading: false, error: "", items: [] };
+const DISC_CATS = [["", "Visi"], ["top", "Viršus"], ["bottom", "Apačia"], ["outer", "Striukės"]];
+const CUR = { EUR: "€", USD: "$", GBP: "£" };
+
+// Tavo dydis bendrai (pagal Nike kūno lentelę – artima daugumai sportinių / gatvės ženklų)
+function mySize(cat) { const a = brandAdvice({ category: cat === "bottom" ? "bottom" : "top", brand: "nike" }); return a ? a.size : ""; }
+function sizeFit(it) {
+  const keys = Object.keys(it.sizes || {});
+  if (!keys.length) return { known: false };
+  const alpha = mySize(it.cat);
+  if (it.cat === "bottom") {
+    const w = Math.round(state.waist / 2.54);
+    const wk = keys.find(k => /^W\d+$/.test(k) && Math.abs(Number(k.slice(1)) - w) <= 1 && it.sizes[k]);
+    if (wk) return { known: true, ok: true, label: wk };
+    if (keys.some(k => /^W\d+$/.test(k))) return { known: true, ok: false, label: "W" + w };
+  }
+  return { known: true, ok: it.sizes[alpha] === true, label: alpha };
+}
+async function loadDiscover() {
+  const key = `${disc.cat}|${state.gender}`;
+  if (disc.cache[key]) { disc.items = disc.cache[key]; renderDiscover(); return; }
+  disc.loading = true; disc.error = ""; renderDiscover();
+  try {
+    const r = await aiCall(`/discover?cat=${encodeURIComponent(disc.cat)}&gender=${state.gender}`);
+    disc.cache[key] = disc.items = r.items || [];
+  } catch (e) {
+    disc.items = [];
+    disc.error = String(e.message || "").startsWith("limit") ? "Per daug paieškų šią valandą – pabandyk vėliau." : "Nepavyko gauti prekių iš parduotuvių. Pabandyk dar kartą.";
+  }
+  disc.loading = false; renderDiscover();
+}
+function renderDiscover() {
+  const chip = (attr, val, on, text) => `<button class="chip ${on ? "active" : ""}" data-${attr}="${val}" aria-pressed="${on}">${text}</button>`;
+  $("discFilters").innerHTML = DISC_CATS.map(([k, l]) => chip("dcat", k || "all", disc.cat === k, l)).join("") +
+    chip("dmine", "1", disc.mine, `Tik mano dydis`) + chip("dlt", "1", disc.lt, "Tik LT");
+  if (disc.loading) { $("discGrid").innerHTML = `<p class="empty disc-state">Ieškome prekių parduotuvėse…</p>`; $("discNote").textContent = ""; return; }
+  if (disc.error) { $("discGrid").innerHTML = `<p class="empty disc-state">${disc.error}</p>`; $("discNote").textContent = ""; return; }
+  const list = disc.items.map((it, i) => ({ it, i, f: sizeFit(it) }))
+    .filter(({ it, f }) => (!disc.lt || it.lt) && (!disc.mine || !f.known || f.ok));
+  $("discGrid").innerHTML = list.length ? list.map(({ it, i, f }) => `<div class="prod">
+      <img src="${esc(it.img)}" alt="${esc(it.title)}" loading="lazy">
+      ${it.lt ? `<span class="lt">LT</span>` : ""}
+      <b title="${esc(it.title)}">${esc(it.title)}</b><small>${esc(it.store)}</small>
+      <span class="price">${it.price ? `${it.price.toFixed(2).replace(".", ",")} ${CUR[it.cur] || it.cur || ""}` : ""}</span>
+      <span class="fit ${f.known ? (f.ok ? "yes" : "no") : ""}">${f.known ? (f.ok ? `Tavo ${esc(f.label)} yra` : `Tavo ${esc(f.label)} nėra`) : "Dydžių informacijos nėra"}</span>
+      <div class="acts">
+        <button class="btn btn-primary" data-dtry="${i}">Pasimatuoti</button>
+        <a class="icon-btn" href="${esc(it.url)}" target="_blank" rel="noopener" aria-label="Atidaryti parduotuvėje" title="Atidaryti parduotuvėje">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+      </div>
+    </div>`).join("")
+    : `<p class="empty disc-state">${disc.items.length ? "Su šiais filtrais nieko neradom. Pabandyk be „Tik mano dydis“." : "Prekių kol kas nėra."}</p>`;
+  $("discNote").textContent = `Tikros prekės iš parduotuvių, kainos ir dydžiai – jų svetainėse. Tavo dydis: viršui ${mySize("top")}, apačiai ${mySize("bottom")} (pagal tavo matmenis).`;
+}
+// „Pasimatuoti“: paimam prekės nuotrauką per tarpininką → įprasta drabužio forma (užpildyta) → spinta → DI peržiūra
+async function tryDiscovered(i) {
+  const it = disc.items[i]; if (!it) return;
+  $("discNote").textContent = "Ruošiame prekę…";
+  try {
+    const r = await aiCall("/image?url=" + encodeURIComponent(it.img));
+    if (r.error) throw new Error(r.error);
+    const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("img")); im.src = r.image; });
+    openItemForm(img, null, false);
+    $("itemName").value = it.title.slice(0, 40);
+    if (it.type && TYPES[it.type]) { draft.type = it.type; renderTypeChips(); }
+    draft.store = { url: it.url, shop: it.store, price: it.price, garment: shrinkImage(img, 768) };
+    $("itemFormTitle").textContent = "Prekė iš " + it.store;
+    renderDiscover();
+  } catch (e) {
+    $("discNote").textContent = "Nepavyko paimti prekės nuotraukos. Pabandyk kitą prekę.";
+  }
+}
+
 function renderShop() {
+  $("shopTabs").innerHTML = [["discover", "Atrasti"], ["demo", "Pavyzdinės prekės"]].map(([k, l]) =>
+    `<button class="tab ${shopTab === k ? "active" : ""}" role="tab" aria-selected="${shopTab === k}" data-stab="${k}">${l}</button>`).join("");
+  $("discover").hidden = shopTab !== "discover";
+  $("demoShop").hidden = shopTab !== "demo";
+  $("cart").hidden = shopTab !== "demo";
+  if (shopTab === "discover" && state.view === "shop") {
+    if (!disc.items.length && !disc.loading && !disc.error && !disc.cache[`${disc.cat}|${state.gender}`]) loadDiscover();
+    else renderDiscover();
+  }
   // Viso derinio DI peržiūra – viršuje, kad nereikėtų grįžti į „Derinys“
   const ri = realItems();
   $("shopReal").hidden = !ri.length;
@@ -2592,7 +2692,7 @@ document.addEventListener("click", e => {
   // --- 2D / 3D ---
   if (d.mode) { state.mode = d.mode; renderMode(); persist(); return; }
   // --- Apatinis meniu ---
-  if (d.view) { state.view = d.view; renderView(); window.scrollTo({ top: 0 }); return; }
+  if (d.view) { state.view = d.view; renderView(); if (d.view === "shop") renderShop(); window.scrollTo({ top: 0 }); return; }
   if (el.id === "suggest") {
     state.view = "look";
     if (stylist && stylist.count > 1) applyStylist(stylist.occasion, stylist.index + 1);
@@ -2608,6 +2708,11 @@ document.addEventListener("click", e => {
   // --- Mano spinta ---
   // --- Parduotuvės ---
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
+  if (d.stab) { shopTab = d.stab; renderShop(); return; }
+  if (d.dcat) { disc.cat = d.dcat === "all" ? "" : d.dcat; loadDiscover(); return; }
+  if (d.dmine) { disc.mine = !disc.mine; renderDiscover(); return; }
+  if (d.dlt) { disc.lt = !disc.lt; renderDiscover(); return; }
+  if (d.dtry) { tryDiscovered(Number(d.dtry)); return; }
   if (d.real) { window.scrollTo({ top: 0, behavior: "smooth" }); tryOnOutfit(); return; }
   if (el.id === "realClose") { $("real").hidden = true; return; }
   if (el.id === "realStop") { realStopped = true; $("realStop").hidden = true; $("realSlow").textContent = "Stabdome…"; return; }
