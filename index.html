@@ -231,6 +231,13 @@
   .real p { margin:0; font-size:15px; line-height:22px; color:#3A3842; text-align:center; max-width:320px; }
   .real .real-foot { display:flex; align-items:center; gap:12px; }
   .real small { font-size:13px; color:#5A5866; }
+  .prod .size-btn { align-self:flex-start; min-height:44px; padding:0 2px; font-size:13px; line-height:18px; text-align:left; }
+  .size-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .fit-list { list-style:none; margin:16px 0 0; padding:0; display:grid; gap:8px; }
+  .fit-list li { display:grid; grid-template-columns:12px 88px 1fr; align-items:baseline; gap:8px; font-size:15px; line-height:22px; }
+  .fit-list .dot { width:10px; height:10px; border-radius:50%; align-self:center; }
+  .fit-list .ok { background:var(--success); } .fit-list .warn { background:#E3A33B; } .fit-list .bad { background:var(--error); }
+  .fit-list small { display:block; color:var(--muted); font-size:13px; line-height:18px; }
   .prod .acts .icon-btn.in { background:var(--accent-soft); border-color:var(--accent); color:var(--accent-text); }
   .cart { margin-top:16px; }
   .cart h3 { font:600 15px/20px "Space Grotesk", Manrope, sans-serif; margin:12px 0 4px; display:flex; justify-content:space-between; }
@@ -406,6 +413,7 @@
     </div>
     <div class="extra-head"><span class="label">Tikslesniam avatarui</span><span class="label" style="font-weight:500">nebūtina</span></div>
     <div class="rows">
+      <div class="mrow"><span id="lblChest">Krūtinė</span><div class="stepper" data-field="chest"></div></div>
       <div class="mrow"><span id="lblArm">Rankų ilgis</span><div class="stepper" data-field="arm"></div></div>
       <div class="mrow"><span id="lblWaist">Juosmuo</span><div class="stepper" data-field="waist"></div></div>
       <div class="mrow"><span id="lblHips">Klubai</span><div class="stepper" data-field="hips"></div></div>
@@ -538,6 +546,19 @@
   <button class="link" id="toastUndo">Atšaukti</button>
 </div>
 
+<!-- LAPAS: dydžio patarėjas -->
+<div class="modal bottom" id="sizeSheet" hidden>
+  <button class="backdrop" data-close="sizeSheet" aria-label="Uždaryti" tabindex="-1"></button>
+  <div class="card sheet" role="dialog" aria-modal="true" aria-labelledby="sizeTitle">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sheet-head">
+      <h2 id="sizeTitle">Tavo dydis</h2>
+      <button class="icon-btn" data-close="sizeSheet" aria-label="Uždaryti"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div id="sizeBody"></div>
+  </div>
+</div>
+
 <!-- LAPAS: kaip pridėti drabužį – nufotografuoti ar iš galerijos -->
 <div class="modal bottom" id="addSheet" hidden>
   <button class="backdrop" data-close="addSheet" aria-label="Uždaryti" tabindex="-1"></button>
@@ -644,13 +665,14 @@ const CATALOG = [
   { id:104, name:"Smėlinės kelnės",         category:"bottom", type:"pants",   color:"#cdb891", style:"Kasdienis",    sponsored:true, brand:"Pavyzdinis ženklas", price:"49 €", old:true },
 
   // PARDUOTUVĖS PREKĖS (skirtukas „Parduotuvės“) – DEMONSTRACINĖ IMITACIJA:
-  // parduotuvės, kainos ir užsakymas išgalvoti. Nuotraukos – assets/shop/ (pakeisti savomis prieš viešinant).
+  // parduotuvės, kainos ir užsakymas išgalvoti. Dydžių lentelės (sizes) – PAVYZDINĖS: tipiniai drabužio matmenys cm (apimtys).
+  // Nuotraukos – assets/shop/ (pakeisti savomis prieš viešinant).
   // Ant avataro dedamas mūsų to tipo drabužis su prekės spalva (kaip ir „Mano spintoje“).
-  { id:201, name:"Klasikiniai džinsai",    category:"bottom", type:"jeans",    color:"#4a6fa5", style:"Kasdienis",    shop:"Miesto spinta", cost:39.99, img:"assets/shop/dzinsai.jpg?v=2" },
-  { id:202, name:"Baltas džemperis su kapišonu", category:"top", type:"hoodie", color:"#f2f2f4", style:"Kasdienis",  shop:"Vėjo audiniai", cost:36.99, img:"assets/shop/dzemperis.jpg?v=2" },
-  { id:203, name:"Megztinis",              category:"top",    type:"sweater",  color:"#a9a9ad", style:"Kasdienis",    shop:"Vėjo audiniai", cost:29.99, img:"assets/shop/megztinis.jpg" },
-  { id:204, name:"Kostiuminės kelnės",     category:"bottom", type:"trousers", color:"#34363c", style:"Elegantiškas", shop:"Šilas Studio",  cost:44.99, img:"assets/shop/kostiumines-kelnes.jpg" },
-  { id:205, name:"Balti marškiniai",       category:"top",    type:"shirt",    color:"#eef0f6", style:"Elegantiškas", shop:"Šilas Studio",  cost:34.99, img:"assets/shop/marskiniai.jpg", sponsored:true, brand:"Šilas Studio", price:"34,99 €" }
+  { id:201, name:"Klasikiniai džinsai",    category:"bottom", type:"jeans",    color:"#4a6fa5", style:"Kasdienis",    shop:"Miesto spinta", cost:39.99, img:"assets/shop/dzinsai.jpg?v=2" , fit:"regular", sizes:{ W28:{waist:72,hips:96,inseam:76}, W30:{waist:77,hips:100,inseam:77}, W32:{waist:82,hips:104,inseam:78}, W34:{waist:87,hips:108,inseam:79}, W36:{waist:92,hips:112,inseam:80} } },
+  { id:202, name:"Baltas džemperis su kapišonu", category:"top", type:"hoodie", color:"#f2f2f4", style:"Kasdienis",  shop:"Vėjo audiniai", cost:36.99, img:"assets/shop/dzemperis.jpg?v=2" , fit:"oversize", sizes:{ S:{chest:116,length:68,sleeve:59}, M:{chest:122,length:71,sleeve:61}, L:{chest:128,length:74,sleeve:63}, XL:{chest:134,length:77,sleeve:65} } },
+  { id:203, name:"Megztinis",              category:"top",    type:"sweater",  color:"#a9a9ad", style:"Kasdienis",    shop:"Vėjo audiniai", cost:29.99, img:"assets/shop/megztinis.jpg" , fit:"regular", sizes:{ S:{chest:100,length:64,sleeve:59}, M:{chest:106,length:66,sleeve:60}, L:{chest:112,length:68,sleeve:61}, XL:{chest:118,length:70,sleeve:62} } },
+  { id:204, name:"Kostiuminės kelnės",     category:"bottom", type:"trousers", color:"#34363c", style:"Elegantiškas", shop:"Šilas Studio",  cost:44.99, img:"assets/shop/kostiumines-kelnes.jpg" , fit:"regular", sizes:{ "44":{waist:72,hips:96,inseam:79}, "46":{waist:78,hips:100,inseam:80}, "48":{waist:84,hips:104,inseam:81}, "50":{waist:90,hips:108,inseam:82}, "52":{waist:96,hips:112,inseam:83} } },
+  { id:205, name:"Balti marškiniai",       category:"top",    type:"shirt",    color:"#eef0f6", style:"Elegantiškas", shop:"Šilas Studio",  cost:34.99, img:"assets/shop/marskiniai.jpg", sponsored:true, brand:"Šilas Studio", price:"34,99 €" , fit:"slim", sizes:{ S:{chest:98,length:74,sleeve:61}, M:{chest:104,length:76,sleeve:62}, L:{chest:110,length:78,sleeve:63}, XL:{chest:116,length:80,sleeve:64} } }
 ];
 const SHOPS = ["Vėjo audiniai", "Miesto spinta", "Šilas Studio"];
 const DELIVERY = 2.99;   // vienos parduotuvės siunta (išgalvota)
@@ -730,7 +752,8 @@ const state = {
   filter: "all",    // kuri katalogo kategorija rodoma
   tab: "catalog",   // "catalog" (pavyzdinis katalogas) arba "mine" (mano spinta)
   // Papildomi matmenys (nebūtini). DĖMESIO: kol kas avataro nekeičia – figūra parenkama tik pagal lytį, ūgį ir svorį.
-  arm: 60, waist: 72, hips: 96,
+  arm: 60, waist: 72, hips: 96, chest: 94,
+  sizes: {},        // parduotuvės prekės id → vartotojo pasirinktas dydis
   tint: {},         // spalvos peržiūra: { top: "#hex" } – kaip atrodytų kitos spalvos drabužis
   view: "look",     // apatinio meniu skiltis: "look" (derinys), "closet" (spinta), "saved" (deriniai)
   lastOccasion: null,
@@ -1001,6 +1024,7 @@ const ICON = {
 };
 // Matmenų laukeliai pradžios žingsnyje: [mažiausia, didžiausia, vienetai]
 const MEASURES = { height:[140, 210, "cm", "Ūgis"], weight:[40, 150, "kg", "Svoris"], arm:[45, 80, "cm", "Rankų ilgis"],
+                   chest:[70, 140, "cm", "Krūtinė"],
                    waist:[50, 140, "cm", "Juosmuo"], hips:[70, 150, "cm", "Klubai"] };
 
 // Ūgio ir svorio laukeliai rodo tą patį skaičių kaip ir būsena
@@ -1211,7 +1235,8 @@ function persist() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       profile: { gender: state.gender, height: state.height, weight: state.weight,
-                 arm: state.arm, waist: state.waist, hips: state.hips, onboarded: state.onboarded },
+                 arm: state.arm, waist: state.waist, hips: state.hips, chest: state.chest, onboarded: state.onboarded },
+      sizes: state.sizes,
       current: state.worn,
       tint: state.tint,
       mode: state.mode,
@@ -1248,11 +1273,13 @@ function restore() {
   if (p.gender === "female" || p.gender === "male") state.gender = p.gender;
   if (p.height) state.height = clamp(p.height, 140, 210);
   if (p.weight) state.weight = clamp(p.weight, 40, 150);
-  for (const f of ["arm", "waist", "hips"]) if (p[f]) state[f] = clamp(p[f], MEASURES[f][0], MEASURES[f][1]);
+  for (const f of ["arm", "waist", "hips", "chest"]) if (p[f]) state[f] = clamp(p[f], MEASURES[f][0], MEASURES[f][1]);
   state.onboarded = !!p.onboarded;
   state.worn = cleanWorn(data.current);
   state.tint = cleanTint(data.tint);
   if (data.mode === "3d") state.mode = "3d";
+  if (data.sizes && typeof data.sizes === "object")
+    for (const [id, sz] of Object.entries(data.sizes)) { const it = byId(Number(id)); if (it && it.sizes && it.sizes[sz]) state.sizes[id] = sz; }
   outfits = Array.isArray(data.outfits) ? data.outfits.map(o => ({ ...o, worn: cleanWorn(o.worn), tint: cleanTint(o.tint) })) : [];
 }
 const cleanTint = t => {
@@ -1925,6 +1952,64 @@ async function tryOnOutfit() {
   } finally { realBusy = false; }
 }
 
+// ===================== DYDŽIO PATARĖJAS =====================
+// Kas tikra: drabužio matmenys (dydžių lentelė) paprastai palyginami su tavo matmenimis.
+// Kas imitacija: lentelės kataloge PAVYZDINĖS; kelnių vidinė siūlė apskaičiuojama iš ūgio (~45 %).
+const EASE = { slim: [2, 8], regular: [6, 16], oversize: [18, 34] };   // kiek drabužis platesnis už krūtinę, cm
+const inseamOf = () => Math.round(state.height * 0.45);
+const zone = (name, diff, mine, theirs, [lvl, text]) => ({ name, diff, mine, theirs, lvl, text });
+const PEN = { ok: 0, warn: 1, bad: 3 };
+
+function fitZones(item, size) {
+  const g = item.sizes[size];
+  if (item.category === "bottom") {
+    const w = g.waist - state.waist, h = g.hips - state.hips, l = g.inseam - inseamOf();
+    return [
+      zone("Juosmuo", w, state.waist, g.waist, w < -2 ? ["bad", "per ankštos"] : w > 5 ? ["warn", "laisvos – reikės diržo"] : ["ok", "tinka"]),
+      zone("Klubai", h, state.hips, g.hips, h < 0 ? ["bad", "per ankštos"] : h > 10 ? ["warn", "laisvos"] : ["ok", "tinka"]),
+      zone("Ilgis", l, inseamOf(), g.inseam, l < -5 ? ["warn", `${-l} cm per trumpos`] : l > 5 ? ["warn", `${l} cm per ilgos`] : ["ok", "tinka"]),
+    ];
+  }
+  const [lo, hi] = EASE[item.fit || "regular"], e = g.chest - state.chest, sl = g.sleeve - state.arm, r = g.length / state.height;
+  return [
+    zone("Krūtinė", e, state.chest, g.chest,
+      e < lo - 4 ? ["bad", "per ankštas"] : e < lo ? ["warn", "aptemptas"] : e > hi + 6 ? ["bad", "per didelis"]
+      : e > hi ? ["warn", "laisvesnis nei numatyta"] : ["ok", item.fit === "oversize" ? "laisvas, kaip ir turi būti" : "tinka"]),
+    zone("Rankovės", sl, state.arm, g.sleeve,
+      sl < -4 ? ["bad", `${-sl} cm per trumpos`] : sl < -2 ? ["warn", `${-sl} cm trumpokos`] : sl > 5 ? ["warn", `${sl} cm per ilgos`] : ["ok", "tinka"]),
+    zone("Ilgis", 0, null, g.length, ["ok", r < 0.37 ? "trumpas – virš klubų" : r > 0.45 ? "ilgas – žemiau klubų" : "iki klubų"]),
+  ];
+}
+function sizeScore(item, size) {
+  const z = fitZones(item, size);
+  let sc = z.reduce((a, x) => a + PEN[x.lvl], 0);
+  if (item.category === "bottom") sc += Math.abs(z[0].diff - 1) * 0.01;          // juosmuo – geriausia ~1 cm laisvumo
+  else { const [lo, hi] = EASE[item.fit || "regular"]; sc += Math.abs(z[0].diff - (lo + hi) / 2) * 0.01; }
+  return sc;
+}
+function bestSize(item) {
+  return Object.keys(item.sizes).reduce((b, sz) => (b === null || sizeScore(item, sz) < sizeScore(item, b) ? sz : b), null);
+}
+const chosenSize = item => (item.sizes ? state.sizes[item.id] || bestSize(item) : null);
+
+let sizeItemId = null;
+function openSizeSheet(id) { sizeItemId = id; renderSizeSheet(); $("sizeSheet").hidden = false; }
+function renderSizeSheet() {
+  const item = byId(sizeItemId); if (!item || !item.sizes) return;
+  const best = bestSize(item), cur = chosenSize(item), z = fitZones(item, cur);
+  const unit = v => (v == null ? "" : `${v} cm`);
+  $("sizeBody").innerHTML = `
+    <p style="margin:4px 0 0"><b>${esc(item.name)}</b> · ${esc(item.shop)}</p>
+    <p class="hint" style="margin-top:4px">Rekomenduojame: <b style="color:var(--ink)">${best}</b>${cur !== best ? ` · pasirinktas ${cur}` : ""}</p>
+    <div class="size-chips" role="group" aria-label="Dydžiai">${Object.keys(item.sizes).map(sz =>
+      `<button class="chip ${sz === cur ? "active" : ""}" data-pick-size="${sz}" aria-pressed="${sz === cur}">${sz}</button>`).join("")}</div>
+    <ul class="fit-list">${z.map(x => `<li><span class="dot ${x.lvl}"></span><span>${x.name}</span>
+      <span>${x.text}<small>Drabužis ${unit(x.theirs)}${x.mine != null ? ` · tu ${unit(x.mine)}` : ""}</small></span></li>`).join("")}</ul>
+    <p class="hint" style="margin-top:16px">Palyginimas pagal tavo matmenis${item.category === "bottom" ? " (kelnių ilgis apskaičiuotas pagal ūgį)" : ""}.
+      Dydžių lentelė – pavyzdinė.</p>
+    <button class="btn btn-secondary" id="sizeMeasures" style="width:100%;margin-top:8px">Patikslinti mano matmenis</button>`;
+}
+
 // ===================== PARDUOTUVĖS (demonstracinė imitacija) =====================
 // Krepšelis saugomas naršyklėje atskirai. Užsakymas niekur nesiunčiamas.
 const CART_KEY = "novafit-cart-v1";
@@ -1951,6 +2036,8 @@ function renderShop() {
       <img src="${i.img}" alt="${i.name}" loading="lazy">
       ${i.sponsored ? `<em class="tag">Remiama</em>` : ""}
       <b>${i.name}</b><small>${i.shop}</small><span class="price">${eur(i.cost)}</span>
+      ${i.sizes ? (() => { const sz = chosenSize(i), worst = fitZones(i, sz).sort((a, b) => PEN[b.lvl] - PEN[a.lvl])[0];
+        return `<button class="link size-btn" data-size="${i.id}">Tavo dydis: <b>${sz}</b>${worst.lvl !== "ok" ? ` · ${worst.name.toLowerCase()} ${worst.text}` : " · tinka"}</button>`; })() : ""}
       <div class="acts">
         <button class="btn ${on ? "btn-secondary" : "btn-primary"}" data-item="${i.id}">${on ? "Nusivilkti" : "Pasimatuoti"}</button>
         <button class="icon-btn ${inCart ? "in" : ""}" data-cart="${i.id}" aria-pressed="${inCart}" aria-label="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}" title="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}">${inCart ? ICON.check : ICON.cart}</button>
@@ -2149,6 +2236,10 @@ document.addEventListener("click", e => {
   }
   if (el.id === "addItem" || el.id === "itemRetake") { openAddSheet(); return; }
   if (d.close === "addSheet") { closeAddSheet(); return; }
+  if (d.close === "sizeSheet") { $("sizeSheet").hidden = true; return; }
+  if (d.size) { openSizeSheet(Number(d.size)); return; }
+  if (d.pickSize) { state.sizes[sizeItemId] = d.pickSize; persist(); renderSizeSheet(); renderShop(); return; }
+  if (el.id === "sizeMeasures") { $("sizeSheet").hidden = true; $("editMeasures").click(); return; }
   if (d.itype) { draft.type = d.itype; $("itemMsg").textContent = ""; renderTypeChips(); return; }
   if (el.id === "itemCancel") { closeItemForm(); return; }
   if (el.id === "itemSave") { saveItem(); return; }
