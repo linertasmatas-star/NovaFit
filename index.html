@@ -1802,7 +1802,12 @@ let realBusy = false;
 // Avataras su dabartiniu deriniu, bet BE drabužių, kuriuos uždės DI. Šviesus fonas, 768×1024.
 async function avatarPhoto(items) {
   const worn = { ...state.worn }, tint = { ...state.tint };
-  for (const it of items) { delete worn[it.category]; delete tint[it.category]; }
+  // Vietoj nuimto drabužio – neutralus pilkas „pagrindas“ (megztinis / ilgos kelnės).
+  // DI keičia tik tą plotą, kur jau yra drabužis, todėl ant trumpo apatinio viršaus
+  // džemperis baigtųsi per aukštai ir matytųsi pilvas.
+  const BASE = { top: 3, outer: 3, bottom: 23 }, GREY = "#9a9aa0";
+  for (const it of items) { worn[it.category] = BASE[it.category]; tint[it.category] = GREY; }
+  if (items.some(it => it.category === "outer")) { delete worn.outer; delete tint.outer; worn.top = worn.top || BASE.top; }
   if (items.some(it => it.category === "top")) { delete worn.outer; delete tint.outer; }   // piešta striukė uždengtų viršų
   const cfg = { gender: state.gender, height: state.height, weight: state.weight, worn, tint };
   const prep = await prepareAvatar(cfg);
