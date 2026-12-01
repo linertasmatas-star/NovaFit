@@ -1,7 +1,9 @@
 // NovaFit tarpininkas (Cloudflare Worker)
 // Laiko DI raktus slaptai ir saugo biudžetą limitais.
 // Raktai: Cloudflare → Settings → Variables and Secrets.
-//   Nexos (naudojamas, jei nustatytas): NEXOS_API_KEY (Secret) + NEXOS_IMAGE_MODEL (Text, modelio pavadinimas iš Nexos)
+//   Nexos (naudojamas, jei nustatytas): NEXOS_API_KEY (Secret).
+//     NEXOS_IMAGE_MODEL (Text) – nebūtinas: jei nenurodytas, parenkamas pirmas „gpt-image“ modelis.
+//     Visi tau prieinami modeliai: atidaryk /models
 //   Replicate (atsarginis): REPLICATE_API_TOKEN
 // Limitų skaitliukai: KV saugykla, pririšta pavadinimu LIMITS.
 
@@ -37,9 +39,18 @@ export default {
 
     // Patikrinimas, ar tarpininkas gyvas (galima atidaryti naršyklėje)
     if (url.pathname === '/health') {
+      let nexosModel = null;
+      if (useNexos(env)) { try { nexosModel = await imageModel(env); } catch (e) { nexosModel = 'klaida: ' + e.message; } }
       return json({ ok: true, provider: useNexos(env) ? 'nexos' : 'replicate',
-                    nexos: !!env.NEXOS_API_KEY, nexosModel: env.NEXOS_IMAGE_MODEL || null,
+                    nexos: !!env.NEXOS_API_KEY, nexosModel,
                     replicate: !!env.REPLICATE_API_TOKEN, limits: !!env.LIMITS });
+    }
+
+    // Kokie Nexos modeliai prieinami (tik pavadinimai, be rakto)
+    if (url.pathname === '/models') {
+      if (!env.NEXOS_API_KEY) return json({ error: 'no NEXOS_API_KEY' }, 400);
+      const list = await nexosModels(env);
+      return json({ image: list.filter(isImageModel), all: list });
     }
 
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: 'forbidden' }, 403);
@@ -99,7 +110,25 @@ export default {
   },
 };
 
-function useNexos(env) { return !!(env.NEXOS_API_KEY && env.NEXOS_IMAGE_MODEL); }
+function useNexos(env) { return !!env.NEXOS_API_KEY; }
+
+let modelsCache = null;
+async function nexosModels(env) {
+  if (modelsCache) return modelsCache;
+  const r = await fetch('https://api.nexos.ai/v1/models', { headers: { 'Authorization': `Bearer ${env.NEXOS_API_KEY}` } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(String((j.error && (j.error.message || j.error)) || r.status).slice(0, 100));
+  modelsCache = (j.data || []).map((m) => m.id).filter(Boolean);
+  return modelsCache;
+}
+function isImageModel(id) { return /image|dall|imagen/i.test(id); }
+async function imageModel(env) {
+  if (env.NEXOS_IMAGE_MODEL) return env.NEXOS_IMAGE_MODEL;
+  const list = await nexosModels(env);
+  const pick = list.find((id) => /gpt-image/i.test(id));
+  if (!pick) throw new Error('nerastas gpt-image modelis');
+  return pick;
+}
 
 // Nexos: paveikslėlio redagavimas su dviem nuotraukomis (avataras + prekė)
 async function nexosTryOn(env, human, garment, description, cat) {
@@ -110,7 +139,10 @@ async function nexosTryOn(env, human, garment, description, cat) {
     `Keep everything else in image 1 exactly unchanged: body shape and proportions, pose, head, skin, the other clothes, framing and the plain background. ` +
     `Do not add hair, a face, accessories or a different person. Full body, same framing as image 1.`;
   const fd = new FormData();
-  fd.append('model', env.NEXOS_IMAGE_MODEL);
+  let model;
+  try { model = await imageModel(env); }
+  catch (e) { return { status: 'failed', image: null, detail: 'nexos: ' + e.message }; }
+  fd.append('model', model);
   fd.append('prompt', prompt);
   fd.append('image[]', await toBlob(human), 'avatar.jpg');
   fd.append('image[]', await toBlob(garment), 'garment.jpg');
