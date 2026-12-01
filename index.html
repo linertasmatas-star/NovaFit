@@ -1793,8 +1793,8 @@ function renderSwatches() {
 // Raktas laikomas tik tarpininke. Jei DI nepasiekiamas – lieka įprasta peržiūra ant avataro.
 const AI_URL = "https://novafit.linertasmatas.workers.dev";
 const TRYON_CAT = { top: "upper_body", outer: "upper_body", bottom: "lower_body" };
-const TRYON_DESC = { hoodie: "hoodie", sweater: "knit sweater", shirt: "button-up shirt", tshirt: "t-shirt",
-  oversize: "oversized t-shirt", jeans: "jeans", trousers: "tailored trousers", pants: "trousers",
+const TRYON_DESC = { hoodie: "hoodie with kangaroo pocket", sweater: "knit sweater", shirt: "button-up shirt", tshirt: "t-shirt",
+  oversize: "oversized t-shirt", jeans: "jeans with front pockets and button fly", trousers: "tailored trousers", pants: "trousers",
   widepants: "wide-leg trousers", jacket: "jacket", coat: "coat", skirt: "skirt", shorts: "shorts" };
 const realCache = {};   // tas pats derinys tai pačiai figūrai – nekuriam iš naujo
 let realBusy = false;
@@ -1868,7 +1868,9 @@ async function tryOnOutfit() {
       showReal(null, `Kuriama tikroviška peržiūra${items.length > 1 ? ` – ${n + 1} iš ${items.length}: ${item.name}` : ""}… ` +
                      `kiekvienas drabužis užtrunka apie 20–40 sekundžių.`);
       const garment = await garmentImage(item);
-      let r = await aiCall("/tryon", { human, garment, description: TRYON_DESC[item.type] || item.name,
+      // „front view … facing the camera“ – kad DI nepalaikytų avataro nugara į mus (tada piešia užpakalines kišenes, gobtuvą)
+      const desc = `front view of ${TRYON_DESC[item.type] || "garment"}, worn facing the camera`;
+      let r = await aiCall("/tryon", { human, garment, description: desc,
                                        category: TRYON_CAT[item.category] || "upper_body" });
       const t0 = Date.now();
       while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 150000) {
