@@ -216,7 +216,14 @@
   .prod .acts { display:grid; grid-template-columns:1fr 44px; gap:6px; margin-top:2px; }
   .prod .acts .btn { height:44px; padding:0 8px; font-size:14px; border-radius:12px; }
   .prod .acts .icon-btn { border-radius:12px; }
-  .prod .real-btn { height:44px; font-size:14px; border-radius:12px; }
+  /* Plūduriuojanti juosta virš apatinio meniu: matosi, kad ir kur nuslinkta */
+  .shop-real { position:sticky; bottom:calc(96px + env(safe-area-inset-bottom)); z-index:5; margin-top:12px;
+               display:flex; align-items:center; gap:12px; padding:8px 8px 8px 16px; border-radius:16px;
+               background:var(--surface-2); border:1px solid var(--line); }
+  .shop-real[hidden] { display:none; }
+  .shop-real .items { flex:1; min-width:0; margin:0; font-size:13px; line-height:18px; color:var(--muted); }
+  .shop-real .items b { display:block; font-size:15px; line-height:20px; color:var(--ink); }
+  .shop-real .btn { flex-shrink:0; }
   .real { position:absolute; inset:0; z-index:3; background:var(--stage); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:12px; }
   .real[hidden] { display:none; }
   .real img { flex:1; min-height:0; max-width:100%; object-fit:contain; border-radius:16px; }
@@ -504,6 +511,7 @@
       <div class="section-head"><h2>Parduotuvės</h2><span class="label" style="font-weight:500">Pasimatuok prieš pirkdamas</span></div>
       <div class="chips" id="shopFilters"></div>
       <div class="shop-grid" id="shopGrid"></div>
+      <div class="shop-real" id="shopReal" hidden></div>
       <div class="card cart" id="cart"></div>
     </div>
 
@@ -1889,6 +1897,13 @@ const eur = n => n.toFixed(2).replace(".", ",") + " €";
 function persistCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} }
 
 function renderShop() {
+  // Viso derinio DI peržiūra – viršuje, kad nereikėtų grįžti į „Derinys“
+  const ri = realItems();
+  $("shopReal").hidden = !ri.length;
+  $("shopReal").innerHTML = ri.length
+    ? `<p class="items"><b>Tavo derinys · ${ri.length} ${ri.length === 1 ? "drabužis" : "drabužiai"}</b>${ri.map(i => esc(i.name)).join(" + ")}</p>
+       <button class="btn btn-primary" data-real="outfit">Generuoti su DI</button>`
+    : "";
   $("shopFilters").innerHTML = ["all", ...SHOPS].map(sh =>
     `<button class="chip ${shopFilter === sh ? "active" : ""}" data-shop="${sh}">${sh === "all" ? "Visos" : sh}</button>`).join("");
   const items = CATALOG.filter(i => i.shop && (shopFilter === "all" || i.shop === shopFilter));
@@ -1902,7 +1917,6 @@ function renderShop() {
         <button class="btn ${on ? "btn-secondary" : "btn-primary"}" data-item="${i.id}">${on ? "Nusivilkti" : "Pasimatuoti"}</button>
         <button class="icon-btn ${inCart ? "in" : ""}" data-cart="${i.id}" aria-pressed="${inCart}" aria-label="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}" title="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}">${inCart ? ICON.check : ICON.cart}</button>
       </div>
-      ${on ? `<button class="btn btn-secondary real-btn" data-real="${i.id}">DI peržiūra</button>` : ""}
     </div>`;
   }).join("");
   // Krepšelis – sugrupuotas pagal parduotuvę, apmokama vienu kartu
@@ -2081,7 +2095,7 @@ document.addEventListener("click", e => {
   // --- Mano spinta ---
   // --- Parduotuvės ---
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
-  if (d.real) { tryOnOutfit(); return; }
+  if (d.real) { window.scrollTo({ top: 0, behavior: "smooth" }); tryOnOutfit(); return; }
   if (el.id === "realClose") { $("real").hidden = true; return; }
   if (d.cart) {
     const id = Number(d.cart);
