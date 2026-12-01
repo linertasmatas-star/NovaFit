@@ -125,8 +125,8 @@ function isImageModel(id) { return /image|dall|imagen/i.test(id); }
 async function imageModel(env) {
   if (env.NEXOS_IMAGE_MODEL) return env.NEXOS_IMAGE_MODEL;
   const list = await nexosModels(env);
-  const pick = list.find((id) => /gpt-image/i.test(id));
-  if (!pick) throw new Error('nerastas gpt-image modelis');
+  const pick = list.find((id) => /gpt[\s_-]*image/i.test(id));
+  if (!pick) throw new Error("nerastas GPT Image modelis");
   return pick;
 }
 
