@@ -1806,6 +1806,7 @@ async function avatarPhoto(items) {
   if (items.some(it => it.category === "top")) { delete worn.outer; delete tint.outer; }   // piešta striukė uždengtų viršų
   const cfg = { gender: state.gender, height: state.height, weight: state.weight, worn, tint };
   const prep = await prepareAvatar(cfg);
+  prep.body = faceForAI(prep.body, cfg.gender);
   const src = document.createElement("canvas"); src.width = 620; src.height = 800;
   const sx = src.getContext("2d", { willReadFrequently: true });
   paintAvatar(sx, 620, 800, cfg, prep, false);
@@ -1821,6 +1822,33 @@ async function avatarPhoto(items) {
   const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(1024 * 0.94 / h, 768 * 0.9 / w);
   ox.drawImage(src, x0, y0, w, h, (768 - w * k) / 2, (1024 - h * k) / 2, w * k, h * k);
   return out.toDataURL("image/jpeg", 0.88);
+}
+
+// Avataro akys baltos, be vyzdžių – DI tada kartais mano, kad avataras nusisukęs nugara,
+// ir piešia užpakalines kišenes ar gobtuvą iš nugaros. Todėl TIK DI siunčiamoje kopijoje
+// nupiešiam akis, antakius ir lūpas (programėlėje avataras nesikeičia).
+function faceForAI(body, gender) {
+  const c = document.createElement("canvas"); c.width = body.width; c.height = body.height;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.drawImage(body, 0, 0);
+  const W = c.width, a = x.getImageData(0, 0, W, Math.min(200, c.height)).data;
+  const solid = (px, py) => a[(py * W + px) * 4 + 3] > 40;
+  let top = -1;
+  for (let y = 0; y < 200 && top < 0; y++) for (let px = 0; px < W; px++) if (solid(px, y)) { top = y; break; }
+  if (top < 0) return body;
+  const ey = top + 42; let l = -1, r = -1;
+  for (let px = 0; px < W; px++) if (solid(px, ey)) { if (l < 0) l = px; r = px; }
+  if (l < 0) return body;
+  const cx = (l + r) / 2, my = top + (gender === "male" ? 67 : 61);
+  for (const sx of [-1, 1]) {
+    const ex = cx + sx * 10.8;
+    x.fillStyle = "#463228"; x.beginPath(); x.arc(ex, ey, 2.4, 0, Math.PI * 2); x.fill();       // rainelė
+    x.fillStyle = "#0f0a0a"; x.beginPath(); x.arc(ex, ey, 1.1, 0, Math.PI * 2); x.fill();       // vyzdys
+    x.strokeStyle = "rgba(80,60,50,.9)"; x.lineWidth = 1.6;                                    // antakis
+    x.beginPath(); x.ellipse(ex, ey - 3, 6, 3, 0, Math.PI * 1.12, Math.PI * 1.88); x.stroke();
+  }
+  x.fillStyle = "rgba(175,110,100,.6)"; x.beginPath(); x.ellipse(cx, my, 6, 1.8, 0, 0, Math.PI * 2); x.fill();   // lūpos
+  return c;
 }
 
 // Prekės nuotrauka: gyvoje versijoje – nuoroda, kompiuteryje bandant – pati nuotrauka
