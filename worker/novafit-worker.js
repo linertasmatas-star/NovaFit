@@ -1,6 +1,8 @@
 // NovaFit tarpininkas (Cloudflare Worker)
 // Laiko DI raktus slaptai ir saugo biudžetą limitais.
-// Raktai: Cloudflare → Settings → Variables and Secrets (REPLICATE_API_TOKEN).
+// Raktai: Cloudflare → Settings → Variables and Secrets.
+//   Nexos (naudojamas, jei nustatytas): NEXOS_API_KEY (Secret) + NEXOS_IMAGE_MODEL (Text, modelio pavadinimas iš Nexos)
+//   Replicate (atsarginis): REPLICATE_API_TOKEN
 // Limitų skaitliukai: KV saugykla, pririšta pavadinimu LIMITS.
 
 const ALLOWED_ORIGINS = [
@@ -35,7 +37,9 @@ export default {
 
     // Patikrinimas, ar tarpininkas gyvas (galima atidaryti naršyklėje)
     if (url.pathname === '/health') {
-      return json({ ok: true, replicate: !!env.REPLICATE_API_TOKEN, limits: !!env.LIMITS });
+      return json({ ok: true, provider: useNexos(env) ? 'nexos' : 'replicate',
+                    nexos: !!env.NEXOS_API_KEY, nexosModel: env.NEXOS_IMAGE_MODEL || null,
+                    replicate: !!env.REPLICATE_API_TOKEN, limits: !!env.LIMITS });
     }
 
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: 'forbidden' }, 403);
@@ -50,6 +54,8 @@ export default {
 
         const limit = await checkLimits(request, env);
         if (limit) return json({ error: 'limit', reason: limit }, 429);
+
+        if (useNexos(env)) return json(await nexosTryOn(env, human, garment, description, cat));
 
         const r = await fetch('https://api.replicate.com/v1/predictions', {
           method: 'POST',
@@ -92,6 +98,52 @@ export default {
     }
   },
 };
+
+function useNexos(env) { return !!(env.NEXOS_API_KEY && env.NEXOS_IMAGE_MODEL); }
+
+// Nexos: paveikslėlio redagavimas su dviem nuotraukomis (avataras + prekė)
+async function nexosTryOn(env, human, garment, description, cat) {
+  const where = cat === 'lower_body' ? 'lower body (legs)' : cat === 'dresses' ? 'whole body' : 'upper body';
+  const prompt =
+    `Virtual try-on. Image 1 is a 3D mannequin avatar on a plain light background. Image 2 is a product photo of a ${String(description || 'garment').slice(0, 60)}. ` +
+    `Dress the avatar in exactly this garment from image 2, worn on the ${where}: same color, fabric, details and cut, with realistic folds and soft shadows. ` +
+    `Keep everything else in image 1 exactly unchanged: body shape and proportions, pose, head, skin, the other clothes, framing and the plain background. ` +
+    `Do not add hair, a face, accessories or a different person. Full body, same framing as image 1.`;
+  const fd = new FormData();
+  fd.append('model', env.NEXOS_IMAGE_MODEL);
+  fd.append('prompt', prompt);
+  fd.append('image[]', await toBlob(human), 'avatar.jpg');
+  fd.append('image[]', await toBlob(garment), 'garment.jpg');
+  fd.append('size', '1024x1536');
+  fd.append('quality', 'medium');
+  fd.append('input_fidelity', 'high');
+  fd.append('output_format', 'jpeg');
+  fd.append('output_compression', '85');
+  const r = await fetch('https://api.nexos.ai/v1/images/edits', {
+    method: 'POST', headers: { 'Authorization': `Bearer ${env.NEXOS_API_KEY}` }, body: fd,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = (j.error && (j.error.message || j.error)) || j.detail || r.status;
+    return { status: 'failed', image: null, detail: 'nexos: ' + String(msg).slice(0, 130) };
+  }
+  const d = (j.data && j.data[0]) || {};
+  const image = d.b64_json ? `data:image/jpeg;base64,${d.b64_json}` : d.url || null;
+  return { id: 'nexos', status: image ? 'succeeded' : 'failed', image, detail: image ? undefined : 'nexos: no image' };
+}
+
+async function toBlob(v) {
+  if (v.startsWith('data:')) {
+    const [head, b64] = v.split(',');
+    const type = head.slice(5).split(';')[0] || 'image/jpeg';
+    const bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type });
+  }
+  const r = await fetch(v);
+  if (!r.ok) throw new Error('garment_fetch');
+  return await r.blob();
+}
 
 function isImage(v) {
   if (typeof v !== 'string') return false;
