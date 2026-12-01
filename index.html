@@ -477,6 +477,7 @@
       <div class="card" style="margin-top:16px">
         <div class="section-head"><h2>Dabartinis derinys</h2><button class="link" id="clearAll">Nurengti viską</button></div>
         <ul class="worn-list" id="wornList"></ul>
+        <div id="realRow"></div>
         <div class="save-row">
           <input class="input" id="outfitName" maxlength="40" placeholder="Pavadinimas, pvz. Į mokyklą" aria-label="Derinio pavadinimas">
           <button class="btn btn-primary" id="saveOutfit">Išsaugoti</button>
@@ -1580,6 +1581,11 @@ function renderWornList() {
     ? cats.map(c => `<li><span>${CATEGORIES[c]}: <b>${esc(byId(state.worn[c]).name)}</b>${isMine(state.worn[c]) ? `<em class="tag">mano</em>` : ""}${byId(state.worn[c]).sponsored ? `<em class="tag">Remiama</em>` : ""}${state.tint[c] ? `<em class="tag">kita spalva</em>` : ""}</span>
                      <button class="link" data-remove="${c}">Nuimti</button></li>`).join("")
     : `<li class="empty">Kol kas nieko neapvilkta. Spausk „Pasiūlyk derinį“ arba rinkis drabužius spintoje.</li>`;
+  const n = realItems().length;
+  $("realRow").innerHTML = n
+    ? `<button class="btn btn-secondary" data-real="outfit" style="width:100%;margin-top:8px">DI peržiūra (${n} ${n === 1 ? "drabužis" : "drabužiai"})</button>
+       <p class="hint" style="margin:6px 0 0">Tikroviškai uždedami drabužiai su nuotrauka – parduotuvės prekės ir tavo įkelti.</p>`
+    : "";
 }
 
 // =====================================================================
@@ -1785,11 +1791,11 @@ const TRYON_DESC = { hoodie: "hoodie", sweater: "knit sweater", shirt: "button-u
 const realCache = {};   // tas pats derinys tai pačiai figūrai – nekuriam iš naujo
 let realBusy = false;
 
-// Avataras su dabartiniu deriniu, bet BE drabužio, kurį uždės DI. Šviesus fonas, 768×1024.
-async function avatarPhoto(item) {
+// Avataras su dabartiniu deriniu, bet BE drabužių, kuriuos uždės DI. Šviesus fonas, 768×1024.
+async function avatarPhoto(items) {
   const worn = { ...state.worn }, tint = { ...state.tint };
-  delete worn[item.category]; delete tint[item.category];
-  if (item.category === "top") { delete worn.outer; delete tint.outer; }   // striukė uždengtų viršų
+  for (const it of items) { delete worn[it.category]; delete tint[it.category]; }
+  if (items.some(it => it.category === "top")) { delete worn.outer; delete tint.outer; }   // piešta striukė uždengtų viršų
   const cfg = { gender: state.gender, height: state.height, weight: state.weight, worn, tint };
   const prep = await prepareAvatar(cfg);
   const src = document.createElement("canvas"); src.width = 620; src.height = 800;
@@ -1811,6 +1817,7 @@ async function avatarPhoto(item) {
 
 // Prekės nuotrauka: gyvoje versijoje – nuoroda, kompiuteryje bandant – pati nuotrauka
 async function garmentImage(item) {
+  if (!item.img) return item.photo;                       // savo įkeltas drabužis – jo nuotrauka
   if (location.protocol === "https:") return new URL(item.img, location.href).href;
   const b = await (await fetch(item.img)).blob();
   return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
@@ -1834,25 +1841,37 @@ function showReal(img, msg) {
   $("realTag").hidden = !img;
 }
 
-async function tryOnReal(id) {
-  const item = byId(id);
-  if (!item || !item.img || realBusy) return;
+// Drabužiai, kuriuos DI gali uždėti: turi nuotrauką (parduotuvės prekė arba savo įkeltas).
+// Tvarka: apačia → viršus → striukė (kiekvienas dedamas ant ankstesnio rezultato).
+function realItems() {
+  return ["bottom", "top", "outer"].map(c => state.worn[c] && byId(state.worn[c])).filter(i => i && (i.img || i.photo));
+}
+
+async function tryOnOutfit() {
+  const items = realItems();
+  if (!items.length || realBusy) return;
   const key = [figureId(state), state.height, JSON.stringify(state.worn), JSON.stringify(state.tint)].join("|");
   if (realCache[key]) { showReal(realCache[key]); return; }
   realBusy = true;
-  showReal(null, "Kuriama tikroviška peržiūra… tai užtrunka apie 20–40 sekundžių.");
   try {
-    const [human, garment] = await Promise.all([avatarPhoto(item), garmentImage(item)]);
-    let r = await aiCall("/tryon", { human, garment, description: TRYON_DESC[item.type] || item.name,
-                                     category: TRYON_CAT[item.category] || "upper_body" });
-    const t0 = Date.now();
-    while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 150000) {
-      await new Promise(ok => setTimeout(ok, 3000));
-      r = await aiCall("/tryon?id=" + encodeURIComponent(r.id));
+    let human = await avatarPhoto(items);
+    for (let n = 0; n < items.length; n++) {
+      const item = items[n];
+      showReal(null, `Kuriama tikroviška peržiūra${items.length > 1 ? ` – ${n + 1} iš ${items.length}: ${item.name}` : ""}… ` +
+                     `kiekvienas drabužis užtrunka apie 20–40 sekundžių.`);
+      const garment = await garmentImage(item);
+      let r = await aiCall("/tryon", { human, garment, description: TRYON_DESC[item.type] || item.name,
+                                       category: TRYON_CAT[item.category] || "upper_body" });
+      const t0 = Date.now();
+      while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 150000) {
+        await new Promise(ok => setTimeout(ok, 3000));
+        r = await aiCall("/tryon?id=" + encodeURIComponent(r.id));
+      }
+      if (r.status !== "succeeded" || !r.image) throw new Error("model " + (r.status || "?") + (r.detail ? ": " + r.detail : ""));
+      human = r.image;   // kitas drabužis dedamas ant šio rezultato
     }
-    if (r.status !== "succeeded" || !r.image) throw new Error("model " + (r.status || "?") + (r.detail ? ": " + r.detail : ""));
-    realCache[key] = r.image;
-    showReal(r.image);
+    realCache[key] = human;
+    showReal(human);
   } catch (e) {
     showReal(null, e.message === "limit"
       ? "Šiandien tikroviškų peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
@@ -2062,7 +2081,7 @@ document.addEventListener("click", e => {
   // --- Mano spinta ---
   // --- Parduotuvės ---
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
-  if (d.real) { tryOnReal(Number(d.real)); return; }
+  if (d.real) { tryOnOutfit(); return; }
   if (el.id === "realClose") { $("real").hidden = true; return; }
   if (d.cart) {
     const id = Number(d.cart);
