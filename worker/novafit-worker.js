@@ -230,14 +230,14 @@ async function toBlob(v) {
 // lt: true – lietuviškas prekės ženklas. cur – kokia valiuta rodomos kainos (products.json valiutos nenurodo).
 const STORES = [
   { name: 'SHMUTKE', domain: 'shmutke.eu', lt: true, cur: 'EUR' },
-  { name: 'Lithuania Strong', domain: 'lithuaniastrong.com', lt: true, cur: 'USD' },
+  { name: 'Lithuania Strong', domain: 'lithuaniastrong.com', lt: true, cur: 'USD', limit: 60 },   // didelis sąrašas – imam mažiau
   { name: 'InAvati', domain: 'inavati.com', lt: true, cur: 'EUR' },
-  { name: 'The Knotty Ones', domain: 'www.theknottyones.com', lt: true, cur: 'EUR' },
   { name: 'Stüssy', domain: 'eu.stussy.com', cur: 'EUR' },
   { name: 'Represent', domain: 'representclo.com', cur: 'GBP' },
   { name: 'Daily Paper', domain: 'www.dailypaperclothing.com', cur: 'EUR' },
   { name: 'Pangaia', domain: 'pangaia.com', cur: 'EUR' },
-  { name: 'Princess Polly', domain: 'eu.princesspolly.com', cur: 'EUR' },
+  { name: 'Motel Rocks', domain: 'www.motelrocks.com', cur: 'EUR' },
+  { name: 'Oh Polly', domain: 'www.ohpolly.com', cur: 'EUR' },
   { name: 'Sporty & Rich', domain: 'sportyandrich.com', cur: 'USD' },
 ];
 const STORE_HOURS = 6;   // kas kiek valandų iš naujo imame prekes
@@ -268,7 +268,7 @@ async function storeProducts(env, st, fresh) {
     const c = await env.LIMITS.get(key, 'json');
     if (c) return c;
   }
-  const r = await fetchLimited(`https://${st.domain}/products.json?limit=250`, 'application/json', 8_000_000);
+  const r = await fetchLimited(`https://${st.domain}/products.json?limit=${st.limit || 250}`, 'application/json', 15_000_000);
   let out = { ok: false, items: [], error: 'atsakė ' + r.status };
   if (r.status === 200) {
     try {
