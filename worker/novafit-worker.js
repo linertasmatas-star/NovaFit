@@ -1,7 +1,9 @@
 // NovaFit tarpininkas (Cloudflare Worker)
 // Laiko DI raktus slaptai ir saugo biudžetą limitais.
 // Raktai: Cloudflare → Settings → Variables and Secrets.
-//   Nexos (naudojamas, jei nustatytas): NEXOS_API_KEY (Secret).
+//   Apvilkimui naudojamas Replicate (REPLICATE_API_TOKEN). Nexos apvilkimui – tik jei TRYON_PROVIDER = nexos
+//   (2026-12-01: Nexos „GPT Image 2“ per edits neveikia – „Model not supported by this endpoint“).
+//   Nexos raktas: NEXOS_API_KEY (Secret) – bus naudojamas stilistui.
 //     NEXOS_IMAGE_MODEL (Text) – nebūtinas: jei nenurodytas, parenkamas pirmas „gpt-image“ modelis.
 //     Visi tau prieinami modeliai: atidaryk /models
 //   Replicate (atsarginis): REPLICATE_API_TOKEN
@@ -49,6 +51,7 @@ export default {
     // Kokie Nexos modeliai prieinami (tik pavadinimai, be rakto)
     if (url.pathname === '/models') {
       if (!env.NEXOS_API_KEY) return json({ error: 'no NEXOS_API_KEY' }, 400);
+      if (url.searchParams.get('fresh')) modelsCache = null;
       const list = await nexosModels(env);
       return json({ image: list.filter(isImageModel), all: list });
     }
@@ -110,7 +113,7 @@ export default {
   },
 };
 
-function useNexos(env) { return !!env.NEXOS_API_KEY; }
+function useNexos(env) { return !!env.NEXOS_API_KEY && env.TRYON_PROVIDER === 'nexos'; }
 
 let modelsCache = null;
 async function nexosModels(env) {
