@@ -216,6 +216,14 @@
   .prod .acts { display:grid; grid-template-columns:1fr 44px; gap:6px; margin-top:2px; }
   .prod .acts .btn { height:44px; padding:0 8px; font-size:14px; border-radius:12px; }
   .prod .acts .icon-btn { border-radius:12px; }
+  .prod .real-btn { height:44px; font-size:14px; border-radius:12px; }
+  .real { position:absolute; inset:0; z-index:3; background:var(--stage); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:12px; }
+  .real[hidden] { display:none; }
+  .real img { flex:1; min-height:0; max-width:100%; object-fit:contain; border-radius:16px; }
+  .real img[hidden] { display:none; }
+  .real p { margin:0; font-size:15px; line-height:22px; color:#3A3842; text-align:center; max-width:320px; }
+  .real .real-foot { display:flex; align-items:center; gap:12px; }
+  .real small { font-size:13px; color:#5A5866; }
   .prod .acts .icon-btn.in { background:var(--accent-soft); border-color:var(--accent); color:var(--accent-text); }
   .cart { margin-top:16px; }
   .cart h3 { font:600 15px/20px "Space Grotesk", Manrope, sans-serif; margin:12px 0 4px; display:flex; justify-content:space-between; }
@@ -445,6 +453,12 @@
       <button data-mode="3d" aria-pressed="false">3D</button>
     </div>
     <p class="note" id="note3d" hidden></p>
+ <div class="real" id="real" hidden aria-live="polite">
+      <img id="realImg" alt="Tikroviška peržiūra – drabužis ant tavo avataro" hidden>
+      <p id="realMsg"></p>
+      <div class="real-foot"><small id="realTag" hidden>Sukurta DI · apytikslis vaizdas</small>
+        <button class="btn btn-secondary" id="realClose">Uždaryti</button></div>
+    </div>
     <p class="hint" id="bodyInfo" style="position:absolute;left:16px;bottom:8px;margin:0;color:#5A5866"></p>
   </section>
 
@@ -1760,6 +1774,92 @@ function renderSwatches() {
 }
 
 // Apatinio meniu skiltys
+// ===================== TIKROVIŠKA PERŽIŪRA (DI apvilkimas) =====================
+// Avataro vaizdas + prekės nuotrauka → NovaFit tarpininkas (Cloudflare) → DI modelis IDM-VTON.
+// Raktas laikomas tik tarpininke. Jei DI nepasiekiamas – lieka įprasta peržiūra ant avataro.
+const AI_URL = "https://novafit.linertasmatas.workers.dev";
+const TRYON_CAT = { top: "upper_body", outer: "upper_body", bottom: "lower_body" };
+const TRYON_DESC = { hoodie: "hoodie", sweater: "knit sweater", shirt: "button-up shirt", tshirt: "t-shirt",
+  oversize: "oversized t-shirt", jeans: "jeans", trousers: "tailored trousers", pants: "trousers",
+  widepants: "wide-leg trousers", jacket: "jacket", coat: "coat", skirt: "skirt", shorts: "shorts" };
+const realCache = {};   // tas pats derinys tai pačiai figūrai – nekuriam iš naujo
+let realBusy = false;
+
+// Avataras su dabartiniu deriniu, bet BE drabužio, kurį uždės DI. Šviesus fonas, 768×1024.
+async function avatarPhoto(item) {
+  const worn = { ...state.worn }, tint = { ...state.tint };
+  delete worn[item.category]; delete tint[item.category];
+  if (item.category === "top") { delete worn.outer; delete tint.outer; }   // striukė uždengtų viršų
+  const cfg = { gender: state.gender, height: state.height, weight: state.weight, worn, tint };
+  const prep = await prepareAvatar(cfg);
+  const src = document.createElement("canvas"); src.width = 620; src.height = 800;
+  const sx = src.getContext("2d", { willReadFrequently: true });
+  paintAvatar(sx, 620, 800, cfg, prep, false);
+  // Apkerpam iki figūros, kad ji užpildytų kadrą
+  const a = sx.getImageData(0, 0, 620, 800).data;
+  let x0 = 620, y0 = 800, x1 = 0, y1 = 0;
+  for (let y = 0; y < 800; y += 2) for (let x = 0; x < 620; x += 2) {
+    if (a[(y * 620 + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const out = document.createElement("canvas"); out.width = 768; out.height = 1024;
+  const ox = out.getContext("2d");
+  ox.fillStyle = "#ECEAF2"; ox.fillRect(0, 0, 768, 1024);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(1024 * 0.94 / h, 768 * 0.9 / w);
+  ox.drawImage(src, x0, y0, w, h, (768 - w * k) / 2, (1024 - h * k) / 2, w * k, h * k);
+  return out.toDataURL("image/jpeg", 0.88);
+}
+
+// Prekės nuotrauka: gyvoje versijoje – nuoroda, kompiuteryje bandant – pati nuotrauka
+async function garmentImage(item) {
+  if (location.protocol === "https:") return new URL(item.img, location.href).href;
+  const b = await (await fetch(item.img)).blob();
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+}
+
+async function aiCall(path, body) {
+  const res = await fetch(AI_URL + path, body
+    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    : {});
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || "server");
+  return j;
+}
+
+function showReal(img, msg) {
+  $("real").hidden = false;
+  $("realImg").hidden = !img;
+  if (img) $("realImg").src = img;
+  $("realMsg").textContent = msg || "";
+  $("realMsg").hidden = !msg;
+  $("realTag").hidden = !img;
+}
+
+async function tryOnReal(id) {
+  const item = byId(id);
+  if (!item || !item.img || realBusy) return;
+  const key = [figureId(state), state.height, JSON.stringify(state.worn), JSON.stringify(state.tint)].join("|");
+  if (realCache[key]) { showReal(realCache[key]); return; }
+  realBusy = true;
+  showReal(null, "Kuriama tikroviška peržiūra… tai užtrunka apie 20–40 sekundžių.");
+  try {
+    const [human, garment] = await Promise.all([avatarPhoto(item), garmentImage(item)]);
+    let r = await aiCall("/tryon", { human, garment, description: TRYON_DESC[item.type] || item.name,
+                                     category: TRYON_CAT[item.category] || "upper_body" });
+    const t0 = Date.now();
+    while (!["succeeded", "failed", "canceled"].includes(r.status) && Date.now() - t0 < 150000) {
+      await new Promise(ok => setTimeout(ok, 3000));
+      r = await aiCall("/tryon?id=" + encodeURIComponent(r.id));
+    }
+    if (r.status !== "succeeded" || !r.image) throw new Error("failed");
+    realCache[key] = r.image;
+    showReal(r.image);
+  } catch (e) {
+    showReal(null, e.message === "limit"
+      ? "Šiandien tikroviškų peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
+      : "Hmm, peržiūra nepavyko. Pabandyk dar kartą po minutės.");
+  } finally { realBusy = false; }
+}
+
 // ===================== PARDUOTUVĖS (demonstracinė imitacija) =====================
 // Krepšelis saugomas naršyklėje atskirai. Užsakymas niekur nesiunčiamas.
 const CART_KEY = "novafit-cart-v1";
@@ -1783,6 +1883,7 @@ function renderShop() {
         <button class="btn ${on ? "btn-secondary" : "btn-primary"}" data-item="${i.id}">${on ? "Nusivilkti" : "Pasimatuoti"}</button>
         <button class="icon-btn ${inCart ? "in" : ""}" data-cart="${i.id}" aria-pressed="${inCart}" aria-label="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}" title="${inCart ? "Išimti iš krepšelio" : "Į krepšelį"}">${inCart ? ICON.check : ICON.cart}</button>
       </div>
+      ${on ? `<button class="btn btn-secondary real-btn" data-real="${i.id}">DI peržiūra</button>` : ""}
     </div>`;
   }).join("");
   // Krepšelis – sugrupuotas pagal parduotuvę, apmokama vienu kartu
@@ -1961,6 +2062,8 @@ document.addEventListener("click", e => {
   // --- Mano spinta ---
   // --- Parduotuvės ---
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
+  if (d.real) { tryOnReal(Number(d.real)); return; }
+  if (el.id === "realClose") { $("real").hidden = true; return; }
   if (d.cart) {
     const id = Number(d.cart);
     cart = cart.includes(id) ? cart.filter(x => x !== id) : [...cart, id];
@@ -2003,6 +2106,7 @@ document.addEventListener("click", e => {
   else if (el.id === "nextLook") applyStylist(stylist.occasion, stylist.index + 1);
   // Jei derinį pakeitė pats vartotojas – stilisto paaiškinimas nebetinka, paslepiam
   else if (d.item || d.remove || d.outfit || d.delitem || d.gender || el.id === "clearAll") stylist = null;
+  if ((d.item || d.remove || d.outfit || el.id === "clearAll") && !realBusy) $("real").hidden = true;
   if (d.item) {
     const item = byId(Number(d.item));
     // Paspaudus jau apvilktą drabužį – nuimam, kitaip – uždedam (pakeičiam seną)
