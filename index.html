@@ -1821,7 +1821,7 @@ async function aiCall(path, body) {
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : {});
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || "server");
+  if (!res.ok) throw new Error((j.error || "http" + res.status) + (j.detail ? ": " + j.detail : ""));
   return j;
 }
 
@@ -1850,13 +1850,13 @@ async function tryOnReal(id) {
       await new Promise(ok => setTimeout(ok, 3000));
       r = await aiCall("/tryon?id=" + encodeURIComponent(r.id));
     }
-    if (r.status !== "succeeded" || !r.image) throw new Error("failed");
+    if (r.status !== "succeeded" || !r.image) throw new Error("model " + (r.status || "?") + (r.detail ? ": " + r.detail : ""));
     realCache[key] = r.image;
     showReal(r.image);
   } catch (e) {
     showReal(null, e.message === "limit"
       ? "Šiandien tikroviškų peržiūrų limitas pasiektas. Ant avataro vis tiek matai, kaip derinys atrodo."
-      : "Hmm, peržiūra nepavyko. Pabandyk dar kartą po minutės.");
+      : "Hmm, peržiūra nepavyko. Pabandyk dar kartą po minutės. (Klaida: " + String(e.message || e).slice(0, 140) + ")");
   } finally { realBusy = false; }
 }
 

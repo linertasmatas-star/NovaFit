@@ -70,7 +70,7 @@ export default {
           }),
         });
         const p = await r.json();
-        if (!r.ok) return json({ error: 'provider', detail: p.detail || r.status }, 502);
+        if (!r.ok) return json({ error: 'provider', detail: String(p.detail || p.title || r.status).slice(0, 140) }, 502);
         return json(simplify(p));
       }
 
@@ -102,7 +102,8 @@ function isImage(v) {
 
 function simplify(p) {
   const out = Array.isArray(p.output) ? p.output[0] : p.output;
-  return { id: p.id, status: p.status, image: p.status === 'succeeded' ? out : null };
+  return { id: p.id, status: p.status, image: p.status === 'succeeded' ? out : null,
+           detail: p.status === 'failed' ? String(p.error || '').slice(0, 140) : undefined };
 }
 
 // Grąžina priežastį, jei limitas pasiektas, kitaip null.
