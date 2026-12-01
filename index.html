@@ -217,7 +217,13 @@
   .prod .acts .btn { height:44px; padding:0 8px; font-size:14px; border-radius:12px; }
   .prod .acts .icon-btn { border-radius:12px; }
   /* Plūduriuojanti juosta virš apatinio meniu: matosi, kad ir kur nuslinkta */
-  #discFilters { margin:4px 0 12px; }
+  #discFilters, #discModes { margin:4px 0 12px; }
+  .styl-card { display:flex; flex-direction:column; gap:12px; margin-bottom:12px; }
+  .styl-card h2 { margin:0; }
+  .styl-card .chips { margin:0; }
+  .styl-intro { margin:0 0 12px; font-size:15px; line-height:22px; }
+  .styl-intro:empty { display:none; }
+  .prod .why { font-size:13px; line-height:18px; color:var(--ink); padding:0 2px; }
   .prod .lt { position:absolute; top:14px; right:14px; padding:2px 8px; border-radius:6px; background:rgba(22,21,27,.85); color:var(--ink); font-size:13px; }
   .prod .fit { font-size:13px; line-height:18px; padding:0 2px; }
   .prod .fit.yes { color:var(--success); } .prod .fit.no { color:var(--muted); }
@@ -560,6 +566,17 @@
       <div class="tabs" id="shopTabs" role="tablist"></div>
       <!-- ATRASTI: tikros prekės iš Shopify parduotuvių (per tarpininką) -->
       <div id="discover">
+        <div class="chips" id="discModes"></div>
+        <div class="card styl-card" id="stylCard">
+          <h2>DI stilistas</h2>
+          <p class="hint" style="margin:0">Pasakyk, ko ieškai – atrinksiu iš parduotuvių tai, kas tiks tau ir derės prie tavo spintos.</p>
+          <form class="save-row" id="stylForm" novalidate>
+            <input class="input" id="stylQ" maxlength="120" autocomplete="off" placeholder="Pvz., į gimtadienį, kažko juodo" aria-label="Ko ieškai?">
+            <button class="btn btn-primary" type="submit" id="stylGo">Siūlyk</button>
+          </form>
+          <div class="chips" id="stylQuick"></div>
+        </div>
+        <p class="styl-intro" id="stylIntro"></p>
         <div class="chips" id="discFilters"></div>
         <div class="shop-grid" id="discGrid"></div>
         <p class="hint" id="discNote"></p>
@@ -1715,6 +1732,7 @@ async function addFromLink() {
   } finally { $("linkGo").disabled = false; }
 }
 $("linkForm").addEventListener("submit", e => { e.preventDefault(); addFromLink(); });
+$("stylForm").addEventListener("submit", e => { e.preventDefault(); askStylist($("stylQ").value.trim()); });
 
 // Ekrano kopija → DI (Nexos) perskaito pavadinimą, kainą, tipą ir kur drabužis → iškerpam → drabužio forma
 async function onShotPicked(e) {
@@ -2378,7 +2396,28 @@ function persistCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(car
 // ===================== ATRASTI (tikros prekės iš Shopify parduotuvių) =====================
 // Tarpininkas surenka prekes iš parduotuvių sąrašo (worker STORES), čia – filtrai, tavo dydis ir „Pasimatuoti“.
 let shopTab = "discover";
-const disc = { cat: "", mine: true, lt: false, cache: {}, loading: false, error: "", items: [] };
+const disc = { cat: "", mine: true, lt: false, cache: {}, loading: false, error: "", items: [], shown: [],
+               mode: "stylist", styl: { loading: false, error: "", intro: "", items: [], asked: false } };
+const STYL_QUICK = ["Derės prie mano spintos", "Į mokyklą", "Gimtadieniui", "Sportui", "Kažko ryškaus"];
+
+// DI stilistas: tarpininkas paima prekes su tavo dydžiu, Nexos (Gemini) atrenka 6 ir paaiškina kodėl
+async function askStylist(query) {
+  const st = disc.styl;
+  if (st.loading) return;
+  st.loading = true; st.error = ""; st.asked = true; renderDiscover();
+  const worn = Object.values(state.worn).map(id => byId(id)).filter(Boolean).map(i => i.name);
+  try {
+    const r = await aiCall("/stylist", {
+      query, gender: state.gender, sizeTop: mySize("top"), sizeBottom: mySize("bottom"),
+      waistIn: Math.round(state.waist / 2.54), onlyLt: disc.lt,
+      wardrobe: wardrobe.slice(0, 25).map(i => `${i.name} (${TYPE_SHORT[i.type] || i.type})`), worn });
+    st.intro = r.intro || ""; st.items = r.items || [];
+  } catch (e) {
+    st.items = []; st.intro = "";
+    st.error = String(e.message || "").startsWith("limit") ? "Šią valandą stilistu naudojaisi daug – pabandyk vėliau." : "Stilistas dabar neatsako. Pabandyk dar kartą.";
+  }
+  st.loading = false; renderDiscover();
+}
 const DISC_CATS = [["", "Visi"], ["top", "Viršus"], ["bottom", "Apačia"], ["outer", "Striukės"]];
 const CUR = { EUR: "€", USD: "$", GBP: "£" };
 
@@ -2409,32 +2448,56 @@ async function loadDiscover() {
   }
   disc.loading = false; renderDiscover();
 }
-function renderDiscover() {
-  const chip = (attr, val, on, text) => `<button class="chip ${on ? "active" : ""}" data-${attr}="${val}" aria-pressed="${on}">${text}</button>`;
-  $("discFilters").innerHTML = DISC_CATS.map(([k, l]) => chip("dcat", k || "all", disc.cat === k, l)).join("") +
-    chip("dmine", "1", disc.mine, `Tik mano dydis`) + chip("dlt", "1", disc.lt, "Tik LT");
-  if (disc.loading) { $("discGrid").innerHTML = `<p class="empty disc-state">Ieškome prekių parduotuvėse…</p>`; $("discNote").textContent = ""; return; }
-  if (disc.error) { $("discGrid").innerHTML = `<p class="empty disc-state">${disc.error}</p>`; $("discNote").textContent = ""; return; }
-  const list = disc.items.map((it, i) => ({ it, i, f: sizeFit(it) }))
-    .filter(({ it, f }) => (!disc.lt || it.lt) && (!disc.mine || !f.known || f.ok));
-  $("discGrid").innerHTML = list.length ? list.map(({ it, i, f }) => `<div class="prod">
+function discCard(it, i, f, why) {
+  return `<div class="prod">
       <img src="${esc(it.img)}" alt="${esc(it.title)}" loading="lazy">
       ${it.lt ? `<span class="lt">LT</span>` : ""}
       <b title="${esc(it.title)}">${esc(it.title)}</b><small>${esc(it.store)}</small>
       <span class="price">${it.price ? `${it.price.toFixed(2).replace(".", ",")} ${CUR[it.cur] || it.cur || ""}` : ""}</span>
+      ${why ? `<span class="why">${esc(why)}</span>` : ""}
       <span class="fit ${f.known ? (f.ok ? "yes" : "no") : ""}">${f.known ? (f.ok ? `Tavo ${esc(f.label)} yra` : `Tavo ${esc(f.label)} nėra`) : "Dydžių informacijos nėra"}</span>
       <div class="acts">
         <button class="btn btn-primary" data-dtry="${i}">Pasimatuoti</button>
         <a class="icon-btn" href="${esc(it.url)}" target="_blank" rel="noopener" aria-label="Atidaryti parduotuvėje" title="Atidaryti parduotuvėje">
           <svg class="ic" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
       </div>
-    </div>`).join("")
+    </div>`;
+}
+function renderDiscover() {
+  const chip = (attr, val, on, text) => `<button class="chip ${on ? "active" : ""}" data-${attr}="${val}" aria-pressed="${on}">${text}</button>`;
+  const styl = disc.mode === "stylist";
+  $("discModes").innerHTML = chip("dmode", "stylist", styl, "Stilisto pasiūlymai") + chip("dmode", "browse", !styl, "Naršyti viską");
+  $("stylCard").hidden = !styl;
+  $("stylQuick").innerHTML = STYL_QUICK.map(q => `<button class="chip" data-squick="${esc(q)}">${q}</button>`).join("");
+  $("discFilters").innerHTML = styl ? chip("dlt", "1", disc.lt, "Tik LT")
+    : DISC_CATS.map(([k, l]) => chip("dcat", k || "all", disc.cat === k, l)).join("") +
+      chip("dmine", "1", disc.mine, "Tik mano dydis") + chip("dlt", "1", disc.lt, "Tik LT");
+  const note = `Tikros prekės iš parduotuvių, kainos ir dydžiai – jų svetainėse. Tavo dydis: viršui ${mySize("top")}, apačiai ${mySize("bottom")} (pagal tavo matmenis).`;
+  if (styl) {
+    const st = disc.styl;
+    $("stylIntro").textContent = st.loading ? "" : st.intro;
+    $("stylGo").disabled = st.loading;
+    if (st.loading) { $("discGrid").innerHTML = `<p class="empty disc-state">Stilistas renka prekes, kurios tiks tau…</p>`; $("discNote").textContent = ""; return; }
+    if (st.error) { $("discGrid").innerHTML = `<p class="empty disc-state">${st.error}</p>`; $("discNote").textContent = ""; return; }
+    if (!st.asked) { $("discGrid").innerHTML = `<p class="empty disc-state">Parašyk, ko ieškai, arba pasirink vieną iš pasiūlymų.</p>`; $("discNote").textContent = note; return; }
+    disc.shown = st.items.filter(it => !disc.lt || it.lt);
+    $("discGrid").innerHTML = disc.shown.length ? disc.shown.map((it, i) => discCard(it, i, sizeFit(it), it.why)).join("")
+      : `<p class="empty disc-state">Šįkart nieko neradau. Pabandyk kitaip apibūdinti.</p>`;
+    $("discNote").textContent = note;
+    return;
+  }
+  $("stylIntro").textContent = "";
+  if (disc.loading) { $("discGrid").innerHTML = `<p class="empty disc-state">Ieškome prekių parduotuvėse…</p>`; $("discNote").textContent = ""; return; }
+  if (disc.error) { $("discGrid").innerHTML = `<p class="empty disc-state">${disc.error}</p>`; $("discNote").textContent = ""; return; }
+  const list = disc.items.map(it => ({ it, f: sizeFit(it) })).filter(({ it, f }) => (!disc.lt || it.lt) && (!disc.mine || !f.known || f.ok));
+  disc.shown = list.map(x => x.it);
+  $("discGrid").innerHTML = list.length ? list.map(({ it, f }, i) => discCard(it, i, f, null)).join("")
     : `<p class="empty disc-state">${disc.items.length ? "Su šiais filtrais nieko neradom. Pabandyk be „Tik mano dydis“." : "Prekių kol kas nėra."}</p>`;
-  $("discNote").textContent = `Tikros prekės iš parduotuvių, kainos ir dydžiai – jų svetainėse. Tavo dydis: viršui ${mySize("top")}, apačiai ${mySize("bottom")} (pagal tavo matmenis).`;
+  $("discNote").textContent = note;
 }
 // „Pasimatuoti“: paimam prekės nuotrauką per tarpininką → įprasta drabužio forma (užpildyta) → spinta → DI peržiūra
 async function tryDiscovered(i) {
-  const it = disc.items[i]; if (!it) return;
+  const it = disc.shown[i]; if (!it) return;
   $("discNote").textContent = "Ruošiame prekę…";
   try {
     const r = await aiCall("/image?url=" + encodeURIComponent(it.img));
@@ -2458,7 +2521,7 @@ function renderShop() {
   $("demoShop").hidden = shopTab !== "demo";
   $("cart").hidden = shopTab !== "demo";
   if (shopTab === "discover" && state.view === "shop") {
-    if (!disc.items.length && !disc.loading && !disc.error && !disc.cache[`${disc.cat}|${state.gender}`]) loadDiscover();
+    if (disc.mode === "browse" && !disc.items.length && !disc.loading && !disc.error && !disc.cache[`${disc.cat}|${state.gender}`]) loadDiscover();
     else renderDiscover();
   }
   // Viso derinio DI peržiūra – viršuje, kad nereikėtų grįžti į „Derinys“
@@ -2709,6 +2772,9 @@ document.addEventListener("click", e => {
   // --- Parduotuvės ---
   if (d.shop) { shopFilter = d.shop; renderShop(); return; }
   if (d.stab) { shopTab = d.stab; renderShop(); return; }
+  if (d.dmode) { disc.mode = d.dmode; if (d.dmode === "browse" && !disc.items.length && !disc.loading) loadDiscover(); else renderDiscover(); return; }
+  if (d.squick) { $("stylQ").value = d.squick; askStylist(d.squick); return; }
+  if (el.id === "stylGo") return;   // tvarko formos „submit“
   if (d.dcat) { disc.cat = d.dcat === "all" ? "" : d.dcat; loadDiscover(); return; }
   if (d.dmine) { disc.mine = !disc.mine; renderDiscover(); return; }
   if (d.dlt) { disc.lt = !disc.lt; renderDiscover(); return; }

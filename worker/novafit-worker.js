@@ -11,6 +11,8 @@
 // /product?url=… – perskaito parduotuvės prekės puslapį (pavadinimas, nuotrauka, kaina).
 // /stores – kurios Shopify parduotuvės pasiekiamos (atidaryk naršyklėje).
 // /discover?cat=top|bottom|outer&size=M&gender=male|female – tikros prekės iš parduotuvių sąrašo (STORES).
+// /stylist (POST) – DI stilistas (Nexos) atrenka 6 prekes iš parduotuvių pagal prašymą, spintą ir dydį.
+//   NEXOS_CHAT_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
 // /image?url=… – prekės nuotrauka (tik iš parduotuvių sąrašo ir Shopify CDN), kad ją galėtų naudoti DI.
 // /analyze – DI (Nexos) perskaito prekės ekrano kopiją: pavadinimas, kaina, tipas, kur drabužis.
 //   NEXOS_VISION_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
@@ -86,6 +88,12 @@ export default {
         const limit = await countLimit(request, env, 'disc', 120);
         if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
         return json(await discover(env, url.searchParams));
+      }
+      if (url.pathname === '/stylist' && request.method === 'POST') {
+        const limit = await countLimit(request, env, 'styl', 30);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        const body = await request.json().catch(() => ({}));
+        return json(await stylist(env, body));
       }
       if (url.pathname === '/image' && request.method === 'GET') {
         const limit = await countLimit(request, env, 'img', 120);
@@ -311,6 +319,65 @@ async function discover(env, q) {
   for (let round = 0; out.length < 60 && pools.some((p) => p.length > round); round++)
     for (const p of pools) if (p[round] && out.length < 60) out.push(p[round]);
   return { items: out, stores: lists.filter((l) => l.ok).length };
+}
+
+// ---------- DI stilistas ----------
+function sizeOk(item, sizeTop, sizeBottom, waistIn) {
+  const keys = Object.keys(item.sizes || {});
+  if (!keys.length) return true;   // dydžių info nėra – neatmetam
+  if (item.cat === 'bottom') {
+    if (keys.some((k) => /^W\d+$/.test(k) && item.sizes[k] && Math.abs(Number(k.slice(1)) - waistIn) <= 1)) return true;
+    return item.sizes[sizeBottom] === true;
+  }
+  return item.sizes[sizeTop] === true;
+}
+async function stylist(env, b) {
+  const query = String(b.query || '').slice(0, 200);
+  const gender = b.gender === 'female' ? 'female' : 'male';
+  const sizeTop = String(b.sizeTop || '').toUpperCase().slice(0, 6), sizeBottom = String(b.sizeBottom || '').toUpperCase().slice(0, 6);
+  const waistIn = Number(b.waistIn) || 32, onlyLt = !!b.onlyLt;
+  const wardrobe = (Array.isArray(b.wardrobe) ? b.wardrobe : []).slice(0, 25).map((w) => String(w).slice(0, 60));
+  const worn = (Array.isArray(b.worn) ? b.worn : []).slice(0, 6).map((w) => String(w).slice(0, 60));
+
+  // Kandidatai: tinkama lytis ir tavo dydis; po lygiai iš parduotuvių, daugiausia 140
+  const lists = await Promise.all(STORES.map((st) => storeProducts(env, st, false)));
+  const pools = lists.map((l) => l.items.filter((i) => (i.gender === 'unisex' || i.gender === gender) && (!onlyLt || i.lt)
+    && sizeOk(i, sizeTop, sizeBottom, waistIn)).sort(() => Math.random() - 0.5));
+  const cand = [];
+  for (let r = 0; cand.length < 140 && pools.some((p) => p.length > r); r++) for (const p of pools) if (p[r] && cand.length < 140) cand.push(p[r]);
+  if (!cand.length) return { intro: 'Su tavo dydžiu šiuo metu prekių neradau.', items: [] };
+  const byKey = new Map(cand.map((c, i) => ['p' + i, c]));
+  const fallback = (why) => ({ intro: why, items: cand.slice(0, 6).map((c) => ({ ...c, why: null })), ai: false });
+  if (!env.NEXOS_API_KEY) return fallback('Stilistas dabar nepasiekiamas – štai kelios prekės su tavo dydžiu.');
+
+  let model;
+  try { model = env.NEXOS_CHAT_MODEL || await visionModel(env); } catch (e) { model = null; }
+  if (!model) return fallback('Stilistas dabar nepasiekiamas – štai kelios prekės su tavo dydžiu.');
+  const list = [...byKey].map(([k, c]) => `${k} | ${c.title} | ${c.store} | ${c.type} | ${c.price || '?'} ${c.cur}`).join('\n');
+  const prompt =
+    `Tu – NovaFit stilistas jaunimui (14–22 m.) Lietuvoje. Kalbi lietuviškai, draugiškai, trumpai, be emoji.\n` +
+    `Vartotojas: ${gender === 'female' ? 'mergina' : 'vaikinas'}. Prašymas: "${query || 'pasiūlyk kažko, kas derėtų prie mano spintos'}".\n` +
+    `Jo spinta: ${wardrobe.length ? wardrobe.join('; ') : 'nežinoma'}.\nDabar apsirengęs: ${worn.length ? worn.join('; ') : 'nieko'}.\n` +
+    `Prekės (visos turi jo dydį), formatas: id | pavadinimas | parduotuvė | tipas | kaina:\n${list}\n\n` +
+    `Atrink 6 prekes, kurios geriausiai atitinka prašymą ir derėtų prie jo spintos. Įvairink tipus ir parduotuves. ` +
+    `Atsakyk TIK JSON: {"intro":"vienas sakinys","picks":[{"id":"p12","why":"vienas trumpas sakinys, kodėl ir su kuo derinti"}]}`;
+  try {
+    const r = await fetch('https://api.nexos.ai/v1/chat/completions', {
+      method: 'POST', headers: { 'Authorization': `Bearer ${env.NEXOS_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, temperature: 0.7, max_tokens: 900, messages: [{ role: 'user', content: prompt }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return fallback('Stilistas dabar nepasiekiamas – štai kelios prekės su tavo dydžiu.');
+    const text = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '');
+    const m = text.match(/\{[\s\S]*\}/);
+    const d = JSON.parse(m ? m[0] : text);
+    const items = (d.picks || []).filter((p) => byKey.has(p.id)).slice(0, 6)
+      .map((p) => ({ ...byKey.get(p.id), why: String(p.why || '').slice(0, 160) }));
+    if (!items.length) return fallback('Stilistas nieko neparinko – štai kelios prekės su tavo dydžiu.');
+    return { intro: String(d.intro || '').slice(0, 200), items, ai: true, model };
+  } catch (e) {
+    return fallback('Stilistas dabar nepasiekiamas – štai kelios prekės su tavo dydžiu.');
+  }
 }
 
 async function proxyImage(raw) {
