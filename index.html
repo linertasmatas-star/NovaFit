@@ -529,6 +529,7 @@
       <!-- Laukeliai nematomi, bet ne „hidden“: telefonuose paslėptas laukelis galerijos neatidaro.
            cameraInput telefone iškart atidaro kamerą, photoInput – galeriją (kompiuteryje abu – failų langą). -->
       <input type="file" id="photoInput" class="sr" accept="image/*" tabindex="-1">
+      <input type="file" id="shotInput" class="sr" accept="image/*" tabindex="-1">
       <input type="file" id="cameraInput" class="sr" accept="image/*" capture="environment" tabindex="-1">
     </div>
 
@@ -594,6 +595,10 @@
     <label class="pick" for="photoInput" tabindex="0" role="button" data-for="photoInput">
       <span class="pick-ic"><svg class="ic" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
       <span><b>Iš galerijos</b><small>Jau turi nuotrauką telefone ar kompiuteryje</small></span>
+    </label>
+    <label class="pick" for="shotInput" tabindex="0" role="button" data-for="shotInput">
+      <span class="pick-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></span>
+      <span><b>Ekrano kopija iš parduotuvės</b><small>DI perskaitys pavadinimą, kainą ir iškirps drabužį</small></span>
     </label>
     <form class="link-form" id="linkForm" novalidate>
       <label class="label" for="linkInput">Iš internetinės parduotuvės</label>
@@ -1605,14 +1610,15 @@ function guessType(name) {
   const hit = R.find(([re]) => re.test(t));
   return hit ? hit[1] : "";
 }
-function shrinkImage(img, max) {
-  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+function shrinkCanvas(img, max) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h));
   const c = document.createElement("canvas");
-  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
   x.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.88);
+  return c;
 }
+const shrinkImage = (img, max) => shrinkCanvas(img, max).toDataURL("image/jpeg", 0.88);
 function linkMsg(text, err) { $("linkMsg").className = err ? "hint err" : "hint"; $("linkMsg").textContent = text || ""; }
 async function addFromLink() {
   const url = $("linkInput").value.trim();
@@ -1641,6 +1647,45 @@ async function addFromLink() {
   } finally { $("linkGo").disabled = false; }
 }
 $("linkForm").addEventListener("submit", e => { e.preventDefault(); addFromLink(); });
+
+// Ekrano kopija → DI (Nexos) perskaito pavadinimą, kainą, tipą ir kur drabužis → iškerpam → drabužio forma
+async function onShotPicked(e) {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  linkMsg("DI skaito ekrano kopiją… tai užtrunka kelias sekundes.");
+  try {
+    const shot = shrinkCanvas(await fileToImage(file), 1280);
+    const r = await aiCall("/analyze", { image: shot.toDataURL("image/jpeg", 0.85) });
+    if (r.error) throw new Error(r.error);
+    let src = shot;
+    if (r.box) {   // [ymin, xmin, ymax, xmax], 0–1000 → iškerpam su nedidele parašte
+      const [y0, x0, y1, x1] = r.box, W = shot.width, H = shot.height;
+      const pad = 0.04 * Math.max(W, H);
+      const L = Math.max(0, x0 / 1000 * W - pad), T = Math.max(0, y0 / 1000 * H - pad);
+      const R = Math.min(W, x1 / 1000 * W + pad), B = Math.min(H, y1 / 1000 * H + pad);
+      if (R - L > 40 && B - T > 40) {
+        src = document.createElement("canvas"); src.width = Math.round(R - L); src.height = Math.round(B - T);
+        src.getContext("2d").drawImage(shot, L, T, R - L, B - T, 0, 0, src.width, src.height);
+      }
+    }
+    closeAddSheet(); linkMsg("");
+    openItemForm(src, null, false);
+    $("itemName").value = String(r.name || "").slice(0, 40);
+    if (r.type) { draft.type = r.type; renderTypeChips(); }
+    draft.store = { url: null, shop: r.shop, price: r.price, garment: shrinkImage(src, 768) };
+    $("itemFormTitle").textContent = r.shop ? "Prekė iš " + r.shop : "Prekė iš ekrano kopijos";
+    $("itemMsg").textContent = !r.isProduct ? "DI čia drabužio nerado – patikrink nuotrauką arba pasirink kitą."
+      : !r.box ? "Drabužio iškirpti nepavyko – „Kita nuotrauka“, jei nori bandyti dar kartą."
+      : !r.type ? "Pasirink, kas tai per drabužis." : "";
+  } catch (err) {
+    const m = String(err.message || "");
+    linkMsg(m === "no_nexos" ? "DI skaitymas dar neįjungtas. Kol kas įkelk nuotrauką „Iš galerijos“."
+      : m.startsWith("limit") ? "Per daug bandymų šią valandą – pabandyk vėliau."
+      : "Nepavyko perskaityti ekrano kopijos. Pabandyk dar kartą arba įkelk „Iš galerijos“.", true);
+  }
+}
+$("shotInput").addEventListener("change", onShotPicked);
 
 // Failas → paveikslėlis
 function fileToImage(file) {

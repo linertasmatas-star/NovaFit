@@ -9,6 +9,8 @@
 //   Replicate (atsarginis): REPLICATE_API_TOKEN
 // Limitų skaitliukai: KV saugykla, pririšta pavadinimu LIMITS.
 // /product?url=… – perskaito parduotuvės prekės puslapį (pavadinimas, nuotrauka, kaina).
+// /analyze – DI (Nexos) perskaito prekės ekrano kopiją: pavadinimas, kaina, tipas, kur drabužis.
+//   NEXOS_VISION_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
 
 const ALLOWED_ORIGINS = [
   'https://linertasmatas-star.github.io',
@@ -44,8 +46,10 @@ export default {
     if (url.pathname === '/health') {
       let nexosModel = null;
       if (useNexos(env)) { try { nexosModel = await imageModel(env); } catch (e) { nexosModel = 'klaida: ' + e.message; } }
+      let visionModelName = null;
+      if (env.NEXOS_API_KEY) { try { visionModelName = await visionModel(env); } catch (e) { visionModelName = 'klaida: ' + e.message; } }
       return json({ ok: true, provider: useNexos(env) ? 'nexos' : 'replicate',
-                    nexos: !!env.NEXOS_API_KEY, nexosModel,
+                    nexos: !!env.NEXOS_API_KEY, visionModel: visionModelName, nexosModel,
                     replicate: !!env.REPLICATE_API_TOKEN, limits: !!env.LIMITS });
     }
 
@@ -65,6 +69,17 @@ export default {
         const limit = await countLimit(request, env, 'prod', 30);
         if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
         return json(await readProduct(url.searchParams.get('url') || ''));
+      }
+
+      // Ekrano kopijos skaitymas su DI
+      if (url.pathname === '/analyze' && request.method === 'POST') {
+        if (!env.NEXOS_API_KEY) return json({ error: 'no_nexos' }, 503);
+        const limit = await countLimit(request, env, 'vis', 30);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        const body = await request.json().catch(() => ({}));
+        if (typeof body.image !== 'string' || !body.image.startsWith('data:image/') || body.image.length > 4_000_000)
+          return json({ error: 'bad_image' }, 400);
+        return json(await analyzeShot(env, body.image));
       }
 
       // Pradėti apvilkimą
@@ -186,6 +201,47 @@ async function toBlob(v) {
   const r = await fetch(v);
   if (!r.ok) throw new Error('garment_fetch');
   return await r.blob();
+}
+
+// ---------- Ekrano kopijos skaitymas (Nexos, vaizdą suprantantis modelis) ----------
+const TYPE_IDS = ['tshirt', 'oversize', 'sweater', 'hoodie', 'shirt', 'jeans', 'trousers', 'pants', 'widepants', 'shorts', 'skirt',
+  'jacket', 'coat', 'sneakers', 'boots', 'cap', 'beanie'];
+async function visionModel(env) {
+  if (env.NEXOS_VISION_MODEL) return env.NEXOS_VISION_MODEL;
+  const list = await nexosModels(env);
+  return list.find((id) => /gemini.*flash.*lite/i.test(id)) || list.find((id) => /gemini.*flash/i.test(id))
+    || list.find((id) => /gpt.*mini/i.test(id)) || list.find((id) => /haiku/i.test(id)) || null;
+}
+async function analyzeShot(env, image) {
+  let model;
+  try { model = await visionModel(env); } catch (e) { return { error: 'nexos', detail: e.message }; }
+  if (!model) return { error: 'nexos', detail: 'nerastas vaizdą suprantantis modelis' };
+  const prompt =
+    'This is a screenshot from an online clothing store. Find the MAIN product garment. Reply with JSON only, no other text:\n' +
+    '{"is_product":true|false,"name":"product name as shown","price":number|null,"currency":"EUR"|null,"shop":"store name or null",' +
+    `"type":one of ${JSON.stringify(TYPE_IDS)},` +
+    '"box":[ymin,xmin,ymax,xmax]}\n' +
+    'box = tight bounding box of the main garment itself (not the whole page, not text), coordinates normalized 0-1000. ' +
+    'If a model wears it, box the garment on the person.';
+  const r = await fetch('https://api.nexos.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${env.NEXOS_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model, temperature: 0, max_tokens: 400,
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }] }],
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return { error: 'nexos', detail: String((j.error && (j.error.message || j.error)) || r.status).slice(0, 140) };
+  const text = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '');
+  const m = text.match(/\{[\s\S]*\}/);
+  let d; try { d = JSON.parse(m ? m[0] : text); } catch (e) { return { error: 'nexos', detail: 'DI atsakymas neperskaitomas' }; }
+  const box = Array.isArray(d.box) && d.box.length === 4 && d.box.every((v) => typeof v === 'number') ? d.box.map((v) => Math.max(0, Math.min(1000, v))) : null;
+  return {
+    isProduct: d.is_product !== false, name: String(d.name || '').slice(0, 120), price: typeof d.price === 'number' ? d.price : null,
+    currency: d.currency || null, shop: d.shop ? String(d.shop).slice(0, 40) : null,
+    type: TYPE_IDS.includes(d.type) ? d.type : '', box, model,
+  };
 }
 
 // ---------- Prekės puslapio skaitymas ----------
