@@ -2736,8 +2736,10 @@ async function tryDiscovered(i) {
 }
 
 function renderShop() {
-  $("shopTabs").innerHTML = [["discover", "Atrasti"], ["demo", "Pavyzdinės prekės"]].map(([k, l]) =>
-    `<button class="tab ${shopTab === k ? "active" : ""}" role="tab" aria-selected="${shopTab === k}" data-stab="${k}">${l}</button>`).join("");
+  // „Pavyzdinės prekės“ (išgalvota parduotuvė su krepšeliu) paslėptos 2026-12-02 – lieka tik Atrasti (tikros parduotuvės).
+  shopTab = "discover";
+  $("shopTabs").innerHTML = "";
+  $("shopTabs").hidden = true;
   $("discover").hidden = shopTab !== "discover";
   $("demoShop").hidden = shopTab !== "demo";
   $("cart").hidden = shopTab !== "demo";
