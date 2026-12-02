@@ -125,6 +125,39 @@
   .mode button.active { background:#16151B; color:#fff; }
   .scene .note { position:absolute; left:16px; right:16px; bottom:12px; margin:0; text-align:center; font-size:13px; line-height:18px; color:#5A5866; pointer-events:none; }
 
+  /* --- ORAS scenoje (už avataro). Duomenys: Open-Meteo. Scenos piešiamos CSS – lengva ir visada užsikrauna. --- */
+  .wx { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .wx > * { position:absolute; }
+  .wx .sky { inset:0; }
+  .wx .sun { right:-80px; top:0; width:320px; height:320px; border-radius:999px;
+             background:radial-gradient(circle, #fff 0%, rgba(255,255,255,.85) 9%, rgba(220,248,255,.45) 24%, rgba(160,225,250,0) 60%); }
+  .wx .moon { right:40px; top:48px; width:44px; height:44px; border-radius:999px; background:#E9E6F5; opacity:.9; }
+  .wx .puffs { inset:0; animation:wx-drift 14s ease-in-out infinite alternate; }
+  .wx .puffs i, .wx .cloud { position:absolute; border-radius:999px; filter:blur(2px); }
+  .wx .cloud { animation:wx-drift 9s ease-in-out infinite alternate; }
+  .wx .drop { top:0; width:2px; height:18px; border-radius:2px; animation:wx-rain linear infinite; }
+  .wx .flake { top:0; border-radius:999px; background:#fff; animation:wx-snow linear infinite; }
+  .wx .star { width:3px; height:3px; border-radius:999px; background:#fff; animation:wx-twinkle 3s ease-in-out infinite; }
+  .wx .flash { inset:0; background:#fff; opacity:0; animation:wx-flash 5s linear infinite; }
+  .wx .fog { left:-20px; right:-20px; height:26px; border-radius:999px; background:rgba(255,255,255,.26); filter:blur(10px); }
+  .wx .hills { inset:0; width:100%; height:100%; }
+  .wx .temp { left:20px; top:16px; pointer-events:auto; border:0; background:none; padding:0; text-align:left; color:#1F2A3A;
+              display:flex; flex-direction:column; gap:2px; font-family:Manrope, system-ui, sans-serif; }
+  .wx .temp b { font-weight:300; font-size:56px; line-height:60px; letter-spacing:-1.5px; }
+  .wx .temp span { font-weight:600; font-size:15px; line-height:20px; }
+  .wx .temp small { font-weight:500; font-size:13px; line-height:18px; margin-top:4px; }
+  .wx .credit { right:12px; bottom:8px; font-size:13px; line-height:18px; padding:1px 8px; border-radius:999px; background:rgba(22,21,27,.45); color:#F4F3F7; }
+  .wx.dark .temp { color:#fff; text-shadow:0 1px 8px rgba(10,30,60,.35); }
+  .stage.wx-dark #bodyInfo { color:#D9D7E0 !important; }
+  .stage.wx-on .word { display:none; }
+  #avatar { pointer-events:none; }
+  @keyframes wx-rain { from { transform:translateY(-40px) rotate(10deg); } to { transform:translateY(110vh) rotate(10deg); } }
+  @keyframes wx-snow { 0% { transform:translate(0,-20px); } 50% { transform:translate(12px,50vh); } 100% { transform:translate(-6px,105vh); } }
+  @keyframes wx-drift { from { transform:translateX(-24px); } to { transform:translateX(24px); } }
+  @keyframes wx-flash { 0%, 88%, 100% { opacity:0; } 90% { opacity:.55; } 92% { opacity:0; } 94% { opacity:.35; } }
+  @keyframes wx-twinkle { 0%, 100% { opacity:.3; } 50% { opacity:.9; } }
+  @media (prefers-reduced-motion: reduce) { .wx * { animation:none !important; } .wx .drop, .wx .flake { display:none; } }
+
   /* ===== PAGRINDINIS EKRANAS ===== */
   .top { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:1140px; margin:0 auto; padding:12px 16px 8px; }
   .home { border:0; background:none; padding:0; border-radius:12px; }
@@ -494,6 +527,7 @@
 <main class="app">
   <!-- Scena su avataru (telefone prilimpa viršuje) -->
   <section class="scene stage" aria-label="Avataras">
+    <div class="wx" id="wx" hidden></div>
     <div class="word" id="bigWord" aria-hidden="true">NOVAFIT</div>
     <div class="pedestal"></div>
     <canvas id="avatar" width="620" height="800" role="img" aria-label="Avataras su dabartiniu deriniu"></canvas>
@@ -1323,7 +1357,7 @@ async function renderAvatar(canvasId = "avatar", dressed = true) {
     const prep = await prepareAvatar(cfg);
     if (token !== renderTokens[canvasId]) return;   // kol krovėm, vartotojas jau pakeitė kažką kita
     const cv = $(canvasId);
-    paintAvatar(cv.getContext("2d"), cv.width, cv.height, cfg, prep, true);
+    paintAvatar(cv.getContext("2d"), cv.width, cv.height, cfg, prep, canvasId !== "avatar");
   } catch (err) {
     $("bodyInfo").textContent = "Nepavyko įkelti avataro paveikslėlių (aplankas assets/avatar turi būti šalia index.html).";
     console.error(err);
@@ -2614,6 +2648,135 @@ function renderView() {
   $("bigWord").textContent = occ ? OCCASIONS[occ].word : "NOVAFIT";
 }
 
+// ===================== ORAS =====================
+// Open-Meteo: nemokamas nekomerciniam naudojimui, be rakto (CC BY 4.0 – rodom „Orai: Open-Meteo“).
+// Vieta – iš naršyklės; jei neleidžia ar neatsako per 6 s – Vilnius. Rezultatas atsimenamas 30 min.
+// Demonstracijai: paspaudus temperatūrą scena persijungia; arba nuoroda su ?oras=sniegas (giedra/debesuota/lietus/sniegas/audra, + &naktis).
+const WX_KEY = "novafit-oras";
+const WX_SCENES = ["giedra", "debesuota", "lietus", "sniegas", "audra"];
+const WX_DEMO = {   // jei oras nepasiekiamas arba perjungiama demonstracijai
+  giedra:    { t:18, hi:20, lo:11, name:"Giedra" },
+  debesuota: { t:4,  hi:6,  lo:1,  name:"Debesuota" },
+  lietus:    { t:2,  hi:4,  lo:0,  name:"Lietus" },
+  sniegas:   { t:-3, hi:-1, lo:-7, name:"Sniegas" },
+  audra:     { t:5,  hi:7,  lo:2,  name:"Audra" }
+};
+let weather = null;   // { scene, night, t, hi, lo, name, demo }
+
+function wxFromCode(code) {   // WMO orų kodas → mūsų scena ir pavadinimas
+  if (code <= 1) return ["giedra", "Giedra"];
+  if (code === 2) return ["debesuota", "Mažai debesuota"];
+  if (code === 3) return ["debesuota", "Debesuota"];
+  if (code === 45 || code === 48) return ["debesuota", "Rūkas"];
+  if (code >= 51 && code <= 57) return ["lietus", "Dulksna"];
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return ["lietus", "Lietus"];
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ["sniegas", "Sniegas"];
+  if (code >= 95) return ["audra", "Audra"];
+  return ["debesuota", "Debesuota"];
+}
+function wxPosition() {
+  return new Promise(done => {
+    const vilnius = { lat:54.6872, lon:25.2797 };
+    if (!navigator.geolocation) return done(vilnius);
+    const stop = setTimeout(() => done(vilnius), 6000);
+    navigator.geolocation.getCurrentPosition(
+      p => { clearTimeout(stop); done({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); },
+      () => { clearTimeout(stop); done(vilnius); },
+      { maximumAge: 30 * 60 * 1000, timeout: 6000 });
+  });
+}
+async function loadWeather() {
+  const q = new URLSearchParams(location.search), forced = q.get("oras");
+  if (WX_SCENES.includes(forced)) { setDemoWeather(forced, q.has("naktis")); return; }
+  try {
+    const c = JSON.parse(localStorage.getItem(WX_KEY));
+    if (c && Date.now() - c.at < 30 * 60 * 1000) { weather = c.w; renderWeather(); return; }
+  } catch (e) {}
+  try {
+    const { lat, lon } = await wxPosition();
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      "&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1";
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("Open-Meteo " + r.status);
+    const d = await r.json();
+    const [scene, name] = wxFromCode(d.current.weather_code);
+    weather = { scene, name, night: d.current.is_day === 0, t: Math.round(d.current.temperature_2m),
+                hi: Math.round(d.daily.temperature_2m_max[0]), lo: Math.round(d.daily.temperature_2m_min[0]), demo:false };
+    try { localStorage.setItem(WX_KEY, JSON.stringify({ at: Date.now(), w: weather })); } catch (e) {}
+  } catch (err) {
+    console.warn("Oras nepasiekiamas:", err);
+    weather = null;   // be oro – lieka įprasta scena
+  }
+  renderWeather();
+}
+function setDemoWeather(scene, night) {
+  weather = { scene, night: !!night, ...WX_DEMO[scene], demo:true };
+  renderWeather();
+}
+function nextDemoWeather() {
+  const cur = weather ? WX_SCENES.indexOf(weather.scene) : -1;
+  setDemoWeather(WX_SCENES[(cur + 1) % WX_SCENES.length], weather && weather.night);
+}
+
+const deg = n => String(n).replace("-", "−") + "°";   // tikras minuso ženklas
+function renderWeather() {
+  const box = $("wx"), stage = box.parentElement;
+  stage.classList.toggle("wx-on", !!weather);
+  box.hidden = !weather;
+  if (!weather) { stage.classList.remove("wx-dark"); return; }
+  const { scene, night } = weather;
+  const dark = night || scene === "audra" || scene === "giedra";
+  box.classList.toggle("dark", dark);
+  stage.classList.toggle("wx-dark", night || scene === "audra");
+  const SKY = {
+    giedra:    night ? ["#17223A", "#34395A"] : ["#1683DB", "#86D6F7"],
+    debesuota: night ? ["#262A35", "#40455A"] : ["#C9CED6", "#E6E8EC"],
+    lietus:    night ? ["#1F2834", "#3A4352"] : ["#8C99A8", "#C3CAD3"],
+    sniegas:   night ? ["#1C2636", "#3A4659"] : ["#C7D5E2", "#EAF0F5"],
+    audra:     night ? ["#161B24", "#313847"] : ["#5A6576", "#8A94A2"]
+  }[scene];
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const many = (n, f) => Array.from({ length: n }, f).join("");
+  const pct = () => (rnd() * 100).toFixed(1) + "%";
+  let h = `<div class="sky" style="background:linear-gradient(180deg,${SKY[0]},${SKY[1]})"></div>`;
+  if (scene === "giedra" && !night) {
+    const puffs = [[-8,72,22],[6,64,30],[28,70,26],[-2,82,28],[44,80,22],[52,72,20],[66,66,28],[86,72,26],[60,82,28],[80,82,30],
+                   [40,-8,18],[54,-6,22],[70,-10,26],[86,-4,20],[26,-4,16]];   // x %, y %, dydis % pločio
+    const puff = (c, dx, dy) => puffs.map(([x, y, d]) =>
+      `<i style="left:calc(${x}% + ${dx}px);top:calc(${y}% + ${dy}px);width:${d}%;aspect-ratio:1;background:${c}"></i>`).join("");
+    h += `<div class="sun"></div><div class="puffs">${puff("rgba(150,200,235,.9)", 6, 14)}${puff("#fff", 0, 0)}</div>`;
+  }
+  if (scene === "giedra" && night)
+    h += `<div class="moon"></div>` + many(14, () => `<i class="star" style="left:${pct()};top:${(5 + rnd() * 40).toFixed(1)}%;animation-delay:-${(rnd() * 3).toFixed(1)}s"></i>`);
+  if (scene === "debesuota" || scene === "lietus" || scene === "audra") {
+    const ink = night || scene === "audra" ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.55)";
+    h += [[5,8,40,12],[45,18,48,14],[15,30,32,10]].map(([x, y, w, hh], i) =>
+      `<i class="cloud" style="left:${x}%;top:${y}%;width:${w}%;height:${hh}%;background:${ink};animation-delay:-${i * 3}s"></i>`).join("");
+  }
+  if (scene === "sniegas") {
+    const m = night ? ["#46556B", "#38465A", "#2B374A"] : ["#BACADA", "#A3B7CB", "#8AA2BA"];
+    h += `<i class="fog" style="top:18%"></i><i class="fog" style="top:36%;height:22px"></i>
+      <svg class="hills" viewBox="0 0 358 392" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 236 Q40 216 80 224 T160 188 T240 204 T320 182 T400 204 L400 392 L0 392 Z" fill="${m[0]}"/>
+        <path d="M0 276 Q50 256 100 266 T200 250 T300 262 T400 246 L400 392 L0 392 Z" fill="${m[1]}"/>
+        <path d="M0 322 Q60 304 120 314 T240 300 T360 310 L400 306 L400 392 L0 392 Z" fill="${m[2]}"/></svg>`;
+    h += many(70, () => { const d = 2 + Math.round(rnd() * rnd() * 7);
+      return `<i class="flake" style="left:${pct()};width:${d}px;height:${d}px;opacity:${(0.55 + rnd() * 0.45).toFixed(2)};${d > 6 ? "filter:blur(1.5px);" : ""}animation-duration:${(6 + rnd() * 6 - d * 0.4).toFixed(1)}s;animation-delay:-${(rnd() * 10).toFixed(1)}s"></i>`; });
+  }
+  if (scene === "lietus" || scene === "audra") {
+    const ink = night || scene === "audra" ? "rgba(210,222,240,.55)" : "rgba(55,75,105,.45)";
+    h += many(scene === "audra" ? 60 : 45, () =>
+      `<i class="drop" style="left:${pct()};background:${ink};animation-duration:${(0.55 + rnd() * 0.4).toFixed(2)}s;animation-delay:-${rnd().toFixed(2)}s"></i>`);
+  }
+  if (scene === "audra") h += `<i class="flash"></i>`;
+  h += `<button class="temp" id="wxTemp" title="${weather.demo ? "Demonstracija: paspausk – kitas oras" : "Paspausk – kitas oras (demonstracijai)"}">
+      <b>${deg(weather.t)}</b><span>${weather.name}${night ? " · naktis" : ""}</span><small>↑${deg(weather.hi)} ↓${deg(weather.lo)}</small></button>
+    <small class="credit">Orai: Open-Meteo${weather.demo ? " · demonstracija" : ""}</small>`;
+  box.innerHTML = h;
+  box.querySelectorAll(".sky, .sun, .moon, .puffs, .cloud, .drop, .flake, .star, .flash, .fog, .hills").forEach(el => el.setAttribute("aria-hidden", "true"));
+}
+$("wx").addEventListener("click", e => { if (e.target.closest("#wxTemp")) nextDemoWeather(); });
+
 // ===================== 3D AVATARAS =====================
 // Kraunamas tik įjungus 3D (failai ~3 MB + biblioteka). Jei naršyklė 3D nepalaiko – grįžtam į 2D.
 let av3d = null, av3dLoading = null;
@@ -2858,6 +3021,7 @@ $("outfitName").addEventListener("keydown", e => { if (e.key === "Enter") saveOu
 restore();
 render();
 renderSaved();
+loadWeather();
 if (!state.onboarded) showStep("hello");   // pirmą kartą – pradžios žingsniai
 </script>
 </body>
