@@ -583,7 +583,21 @@
   <section class="content">
     <!-- DERINYS -->
     <div class="view" id="view-look">
-      <div class="card">
+      <!-- PAGRINDINĖ FUNKCIJA: drabužis iš bet kurios parduotuvės → ant avataro -->
+      <div class="card try-card">
+        <div class="section-head"><h2>Pasimatuok iš parduotuvės</h2></div>
+        <form class="save-row" id="mainLinkForm" novalidate style="margin-top:0">
+          <input class="input" type="url" id="mainLink" inputmode="url" autocomplete="off" placeholder="Įklijuok prekės nuorodą" aria-label="Prekės nuoroda iš internetinės parduotuvės">
+          <button class="btn btn-secondary" type="submit" id="mainLinkGo">Pasimatuoti</button>
+        </form>
+        <p class="hint">Nuoroda tinka ne visoms parduotuvėms (pvz., Zara ir H&amp;M ją blokuoja) – tada įkelk prekės ekrano kopiją.</p>
+        <div class="add-btns" style="margin-top:12px">
+          <label class="btn btn-secondary" for="shotInput" tabindex="0" role="button" data-for="shotInput"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>Ekrano kopija</label>
+          <label class="btn btn-secondary" for="photoInput" tabindex="0" role="button" data-for="photoInput"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Savo nuotrauka</label>
+        </div>
+        <p class="hint" id="mainMsg" aria-live="polite"></p>
+      </div>
+      <div class="card" style="margin-top:16px">
         <div class="section-head"><h2>Kur šiandien eini?</h2></div>
         <div class="occasions" id="occasions"></div>
         <form class="save-row" id="wishForm" novalidate>
@@ -591,16 +605,6 @@
           <button class="btn btn-secondary wish-go" type="submit" id="wishGo" aria-label="Siųsti stilistui"></button>
         </form>
         <div class="advice" id="advice" hidden></div>
-      </div>
-      <div class="card add-card" style="margin-top:16px">
-        <div class="section-head"><h2>Pridėti drabužį</h2></div>
-        <div class="add-btns">
-          <button class="btn btn-secondary" id="addFromShop">
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Iš parduotuvės</button>
-          <label class="btn btn-secondary" for="photoInput" tabindex="0" role="button" data-for="photoInput">
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Iš nuotraukos</label>
-        </div>
-        <p class="hint">Prekės nuoroda ar ekrano kopija – arba tavo drabužio nuotrauka. Jis iškart atsiras ant avataro ir tavo spintoje.</p>
       </div>
       <div class="card" style="margin-top:16px">
         <div class="section-head"><h2>Dabartinis derinys</h2><button class="link" id="clearAll">Nurengti viską</button></div>
@@ -1783,17 +1787,19 @@ function shrinkCanvas(img, max) {
   return c;
 }
 const shrinkImage = (img, max) => shrinkCanvas(img, max).toDataURL("image/jpeg", 0.88);
-function linkMsg(text, err) { $("linkMsg").className = err ? "hint err" : "hint"; $("linkMsg").textContent = text || ""; }
+function linkMsg(text, err) {
+  for (const id of ["linkMsg", "mainMsg"]) { $(id).className = err ? "hint err" : "hint"; $(id).textContent = text || ""; }
+}
 async function addFromLink() {
   const url = $("linkInput").value.trim();
   if (!/^https?:\/\/\S+\.\S+/i.test(url)) { linkMsg("Įklijuok visą prekės nuorodą, pradedant https://", true); return; }
   linkMsg("Ieškome prekės…");
-  $("linkGo").disabled = true;
+  $("linkGo").disabled = $("mainLinkGo").disabled = true;
   try {
     const p = await aiCall("/product?url=" + encodeURIComponent(url));
     if (p.error) throw new Error(p.error);
     const img = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("no_image")); im.src = p.image; });
-    closeAddSheet(); $("linkInput").value = ""; linkMsg("");
+    closeAddSheet(); $("linkInput").value = ""; $("mainLink").value = ""; linkMsg("");
     openItemForm(img, null, false);
     $("itemName").value = String(p.name || "").split(/\s[|–—-]\s/)[0].trim().slice(0, 40);
     const t = guessType(p.name);
@@ -1803,14 +1809,17 @@ async function addFromLink() {
     $("itemMsg").textContent = t ? "" : "Pasirink, kas tai per drabužis.";
   } catch (e) {
     const m = String(e.message || "");
-    linkMsg(m === "blocked" ? "Ši parduotuvė neleidžia nuskaityti puslapio. Padaryk prekės ekrano kopiją ir įkelk ją „Iš galerijos“."
-      : m === "no_image" ? "Puslapyje neradome prekės nuotraukos. Įkelk ekrano kopiją „Iš galerijos“."
+    linkMsg(m === "blocked" ? "Ši parduotuvė neleidžia nuskaityti nuorodos. Padaryk prekės ekrano kopiją ir įkelk ją – mygtukas „Ekrano kopija“."
+      : m === "no_image" ? "Puslapyje neradome prekės nuotraukos. Įkelk prekės ekrano kopiją – mygtukas „Ekrano kopija“."
       : m === "bad_url" ? "Ši nuoroda neatrodo kaip prekės puslapis."
       : m.startsWith("limit") ? "Per daug bandymų šią valandą – pabandyk vėliau."
       : "Nepavyko paimti prekės. Pabandyk dar kartą arba įkelk ekrano kopiją.", true);
-  } finally { $("linkGo").disabled = false; }
+  } finally { $("linkGo").disabled = $("mainLinkGo").disabled = false; }
 }
 $("linkForm").addEventListener("submit", e => { e.preventDefault(); addFromLink(); });
+$("mainLinkForm").addEventListener("submit", e => {   // pagrindinio ekrano laukelis naudoja tą patį kelią
+  e.preventDefault(); $("linkInput").value = $("mainLink").value; addFromLink();
+});
 $("stylForm").addEventListener("submit", e => { e.preventDefault(); askStylist($("stylQ").value.trim()); });
 $("wishForm").addEventListener("submit", e => { e.preventDefault(); askWish($("wishQ").value); });
 
