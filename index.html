@@ -1440,7 +1440,7 @@ function restore() {
   if (p.shoe) state.shoe = clamp(p.shoe, 30, 50);
   state.onboarded = !!p.onboarded;
   state.worn = cleanWorn(data.current);
-  state.tint = cleanTint(data.tint);
+  state.tint = {};   // spalvos keitimas išjungtas – rodom originalias spalvas (buvo: cleanTint(data.tint))
   // 3D vaizdas kol kas išjungtas – visada 2D (buvo: if (data.mode === "3d") state.mode = "3d";)
   if (data.sizes && typeof data.sizes === "object")
     for (const [id, sz] of Object.entries(data.sizes)) { const it = byId(Number(id)); if (it && it.sizes && it.sizes[sz]) state.sizes[id] = sz; }
@@ -2178,6 +2178,8 @@ const TINTS = [["Balta", "#F4F1EA"], ["Juoda", "#2B2B2F"], ["Smėlinė", "#D8C3A
 // Spalvą keičiam labiausiai matomam drabužiui: striukei / paltui, jei apvilkta, kitaip – viršui
 const tintCat = () => state.worn.outer ? "outer" : "top";
 function renderSwatches() {
+  // Spalvos keitimas išjungtas (2026-12-02): drabužis įkeltas su savo spalva – keisti jos neturi prasmės.
+  $("colorCard").hidden = true; return;
   const cat = tintCat(), top = state.worn[cat] && byId(state.worn[cat]);
   $("colorCard").hidden = !top;
   if (!top) return;
