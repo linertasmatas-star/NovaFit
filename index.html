@@ -170,7 +170,16 @@
   .swatch { height:40px; padding:0 12px 0 6px; border-radius:999px; background:var(--surface-2); border:1px solid transparent; color:var(--ink); font-size:13px; font-weight:600; display:flex; align-items:center; gap:6px; }
   .swatch i { width:26px; height:26px; border-radius:999px; border:1px solid rgba(255,255,255,.25); }
   .swatch.active { border-color:var(--accent); }
-  .occasions { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+  .occasions { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:8px; }
+  @media (max-width:480px) { .occasions { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .wish-go { width:48px; padding:0; color:var(--accent-text); }
+  .wish-go .spin { width:18px; height:18px; border-radius:999px; border:2px solid var(--line); border-top-color:var(--accent-text); animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .wish-tag { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; line-height:18px; color:var(--muted); }
+  .wish-tag .link { font-size:13px; min-height:32px; }
+  .advice .gap { width:100%; min-height:44px; margin-top:8px; padding:12px 0 0; border:0; border-top:1px solid var(--line); background:none;
+                 display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; font-size:13px; line-height:18px; color:var(--ink); }
+  .advice .gap b { color:var(--accent-text); font-weight:600; }
   .occasions button { height:44px; border-radius:14px; border:1px solid transparent; background:var(--surface-2); color:var(--muted); font-size:15px; font-weight:600; }
   .occasions button.active { background:var(--accent-soft); border-color:var(--accent); color:var(--ink); }
   .advice { margin-top:12px; font-size:15px; line-height:22px; }
@@ -559,13 +568,13 @@
   <section class="content">
     <!-- DERINYS -->
     <div class="view" id="view-look">
-      <div class="card" id="colorCard" hidden>
-        <div class="section-head"><span class="label" id="colorTitle">Viršaus spalva</span><span class="label" style="font-weight:500">peržiūra</span></div>
-        <div class="swatches" id="swatches"></div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        <div class="section-head"><h2>Stilistas</h2><span class="label" style="font-weight:500">Kur ruošiesi?</span></div>
+      <div class="card">
+        <div class="section-head"><h2>Kur šiandien eini?</h2></div>
         <div class="occasions" id="occasions"></div>
+        <form class="save-row" id="wishForm" novalidate>
+          <input class="input" id="wishQ" maxlength="150" autocomplete="off" placeholder="Parašyk progą ar norą…" aria-label="Parašyk stilistui progą ar norą, pvz. einu į teatrą, be džinsų">
+          <button class="btn btn-secondary wish-go" type="submit" id="wishGo" aria-label="Siųsti stilistui"></button>
+        </form>
         <div class="advice" id="advice" hidden></div>
       </div>
       <div class="card" style="margin-top:16px">
@@ -577,6 +586,10 @@
           <button class="btn btn-primary" id="saveOutfit">Išsaugoti</button>
         </div>
         <p class="hint" id="saveMsg"></p>
+      </div>
+      <div class="card" id="colorCard" style="margin-top:16px" hidden>
+        <div class="section-head"><span class="label" id="colorTitle">Viršaus spalva</span><span class="label" style="font-weight:500">peržiūra</span></div>
+        <div class="swatches" id="swatches"></div>
       </div>
     </div>
 
@@ -1768,6 +1781,7 @@ async function addFromLink() {
 }
 $("linkForm").addEventListener("submit", e => { e.preventDefault(); addFromLink(); });
 $("stylForm").addEventListener("submit", e => { e.preventDefault(); askStylist($("stylQ").value.trim()); });
+$("wishForm").addEventListener("submit", e => { e.preventDefault(); askWish($("wishQ").value); });
 
 // Ekrano kopija → DI (Nexos) perskaito pavadinimą, kainą, tipą ir kur drabužis → iškerpam → drabužio forma
 async function onShotPicked(e) {
@@ -1884,8 +1898,13 @@ const OCCASIONS = {
             skip:{ outer:0, hat:1.5 } },
   party:  { name:"Šventė / išėjimas", short:"Šventė", word:"ŠVENTĖ", intro:"Puošnesnis, tvarkingas derinys.", style:"Elegantiškas",
             fit:{ shirt:3, sweater:1, tshirt:1, oversize:1, jeans:1, trousers:3, pants:3, widepants:2, skirt:3, boots:3, sneakers:1, coat:2, jacket:1 },
-            skip:{ outer:1.5, hat:0 } }
+            skip:{ outer:1.5, hat:0 } },
+  date:   { name:"Pasimatymas", short:"Pasimatymas", word:"PASIMATYMAS", intro:"Tvarkingas, bet neperspaustas derinys.", style:"Kasdienis",
+            fit:{ shirt:3, sweater:2, tshirt:2, oversize:1, hoodie:1, jeans:3, trousers:2, pants:2, widepants:2, skirt:3, boots:3, sneakers:2, jacket:3, coat:2, beanie:1 },
+            skip:{ outer:1, hat:1 } }
 };
+// Vartotojo įrašyta proga ar noras: { text, occasion, prefer:[tipai], avoid:[tipai], note, ai }
+let wish = null, wishBusy = false;
 let stylist = null;   // paskutinis pasiūlymas: { occasion, index, count, text, from }
 const isMine = id => wardrobe.some(i => i.id === id);
 
@@ -1932,13 +1951,19 @@ function pairScore(a, b) {
 // Visi tinkami deriniai progai, nuo geriausio
 function suggestOutfits(occasion) {
   const rule = OCCASIONS[occasion];
-  const fits = i => rule.fit[i.type] && !(i.type === "skirt" && state.gender === "male");
+  const fits = i => (rule.fit[i.type] || (wish && wish.prefer.includes(i.type))) && !(i.type === "skirt" && state.gender === "male")
+                    && !(wish && wish.avoid.includes(i.type));
+  const fitOf = i => rule.fit[i.type] || 1;
+  const w = weather, cold = w && w.t <= 8, mild = w && w.t >= 15;
+  // Be striukės: šaltą dieną – blogai, šiltą (nuo 15°) – gerai
+  const skipOuter = cold ? -3 : mild ? rule.skip.outer + 2.5 : rule.skip.outer;
+  const skipHat = cold ? rule.skip.hat - 1 : rule.skip.hat;
   // Kiekvienai vietai: jei spintoje yra progai gerai tinkančių (2–3 balai) – renkamės tik iš jų.
   // Jei savi tinka tik šiaip sau arba jų nėra – pridedam ir katalogą (savi vis tiek gauna pirmenybę).
   const options = {};
   for (const cat of Object.keys(CATEGORIES)) {
     const mine = wardrobe.filter(i => i.category === cat && fits(i));
-    const good = mine.filter(i => rule.fit[i.type] >= 2);
+    const good = mine.filter(i => fitOf(i) + extraScore(i) >= 2);
     // Remiami drabužiai į patį derinį nepatenka – jie siūlomi atskirai, su aiškia žyma
     options[cat] = good.length ? good : [...mine, ...shown().filter(i => i.category === cat && fits(i) && !i.sponsored)];
     if (cat === "outer" || cat === "hat") options[cat] = [...options[cat], null];   // galima ir be jų
@@ -1947,8 +1972,8 @@ function suggestOutfits(occasion) {
   for (const top of options.top) for (const bottom of options.bottom) for (const shoes of options.shoes)
   for (const outer of options.outer) for (const hat of options.hat) {
     const items = [top, bottom, shoes, outer, hat].filter(Boolean);
-    let score = (outer ? 0 : rule.skip.outer) + (hat ? 0 : rule.skip.hat);
-    for (const i of items) score += rule.fit[i.type] + (i.style === rule.style ? 0.5 : 0) + (isMine(i.id) ? 1.5 : 0);
+    let score = (outer ? 0 : skipOuter) + (hat ? 0 : skipHat);
+    for (const i of items) score += fitOf(i) + extraScore(i) + (i.style === rule.style ? 0.5 : 0) + (isMine(i.id) ? 1.5 : 0);
     // Spalvų derėjimas – visų porų vidurkis (viršus + apačia sveria dvigubai)
     let colors = 0, pairs = 0;
     for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
@@ -1978,6 +2003,88 @@ function explainColors(items) {
   return "Spalvų čia daugiau – drąsesnis variantas.";
 }
 
+// Oras ir vartotojo noras keičia, kurie drabužiai tinka labiau
+function extraScore(i) {
+  let s = 0;
+  const w = weather;
+  if (w) {
+    const cold = w.t <= 8, freezing = w.t <= 0, warm = w.t >= 20, wet = ["lietus", "audra", "sniegas"].includes(w.scene);
+    if (cold && ["sweater", "hoodie"].includes(i.type)) s += 1;
+    if (freezing && i.type === "coat") s += 2;
+    if (cold && i.type === "beanie") s += 1.5;
+    if (cold && i.type === "shorts") s -= 4;
+    if (warm && ["sweater", "hoodie", "coat", "boots", "beanie"].includes(i.type)) s -= 2;
+    if (warm && ["tshirt", "oversize", "shorts", "cap"].includes(i.type)) s += 1;
+    if (wet && i.type === "boots") s += 2;
+    if (wet && i.type === "sneakers") s -= 0.5;
+    if (w.t >= 15 && !wet && i.type === "boots") s -= 1.5;
+    if (w.t >= 15 && !wet && i.type === "jacket") s -= 2.5;
+    if (w.t >= 12 && i.type === "coat") s -= 4;
+  }
+  if (wish && wish.prefer.includes(i.type)) s += 2.5;
+  return s;
+}
+const wxLine = () => !weather ? "" : `${weather.name}, ${deg(weather.t)}.`;
+// Ko trūksta spintoje šiam orui – tada (ir tik tada) siūlom palyginti parduotuvėse
+function findGap() {
+  if (!weather) return null;
+  const has = types => wardrobe.some(i => types.includes(i.type));
+  const cold = weather.t <= 5 || weather.scene === "sniegas", wet = ["lietus", "audra", "sniegas"].includes(weather.scene);
+  if (cold && !has(["coat", "jacket"])) return { q: "šilta žieminė striukė", text: "Neturi šiltos striukės?" };
+  if (wet && !has(["boots"])) return { q: "batai lietui ir sniegui", text: "Neturi batų lietui ar sniegui?" };
+  if (weather.t >= 20 && !has(["tshirt", "oversize", "shorts"])) return { q: "lengvi vasariniai marškinėliai", text: "Neturi lengvų drabužių karščiui?" };
+  return null;
+}
+
+// Įrašytas noras be DI: paprastos taisyklės pagal žodžius (atsarginis variantas, jei tarpininkas nepasiekiamas)
+const WISH_WORDS = [
+  ["jeans", /džins/], ["jacket", /švark|striuk/], ["coat", /palt/], ["beanie", /kepur|kepuraitė/], ["cap", /snapel|kepuraitė su/],
+  ["sneakers", /sportbač|kedai|kedus/], ["boots", /\bbat|aulinuk/], ["shorts", /šort/], ["skirt", /sijon/],
+  ["tshirt", /marškinėl/], ["shirt", /marškin(?!ėl)/], ["hoodie", /gobtuv|kapišon|džemper/], ["sweater", /megztin|džemper/],
+  ["trousers", /kelnė|kelnes|kelnių/]
+];
+function localWish(text) {
+  const t = text.toLowerCase();
+  const occasion = /teatr|gimtadien|restoran|vestuv|švent|koncert|išleistuv|kalėd|vakarėl|oficial/.test(t) ? "party"
+    : /sport|treniruot|bėg|sporto salė|futbol|krepš|žyg|jog/.test(t) ? "sport"
+    : /pasimatym|\bkin|kavin|susitik|vakarienė/.test(t) ? "date"
+    : /mokykl|pamok|universitet|darb|paskait/.test(t) ? "school" : null;
+  const prefer = [], avoid = [];
+  for (const [type, re] of WISH_WORDS) {
+    const m = t.match(new RegExp("(\\bbe|\\bne|nenoriu|jokių)\\s+(\\S+\\s+)?" + re.source));
+    if (m) avoid.push(type); else if (re.test(t)) prefer.push(type);
+  }
+  if (/šilt|šalta|šąla/.test(t)) prefer.push("sweater", "hoodie", "coat", "beanie");
+  if (/lengv|vėsiau|karšt|šilta diena/.test(t)) { prefer.push("tshirt", "oversize"); avoid.push("coat", "sweater"); }
+  return { occasion, prefer, avoid, note: `Pagal tavo norą „${text}“.`, ai: false };
+}
+const TYPE_LIST = ["tshirt", "oversize", "sweater", "hoodie", "shirt", "jeans", "trousers", "pants", "widepants", "shorts", "skirt",
+                   "jacket", "coat", "sneakers", "boots", "cap", "beanie"];
+async function askWish(text) {
+  text = text.trim().slice(0, 150);
+  if (!text || wishBusy) return;
+  wishBusy = true; renderStylist();
+  let w;
+  try {
+    w = await Promise.race([
+      aiCall("/wish", { wish: text, gender: state.gender, weather: weather && { t: weather.t, name: weather.name } }),
+      new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 9000))]);
+    if (!w || w.error) throw new Error((w && w.error) || "empty");
+    w.ai = true;
+  } catch (e) {
+    console.warn("DI noras nepasiekiamas, naudojamos taisyklės:", e.message);
+    w = localWish(text);
+  }
+  const clean = a => [...new Set((Array.isArray(a) ? a : []).filter(x => TYPE_LIST.includes(x)))].slice(0, 6);
+  wish = { text, prefer: clean(w.prefer), avoid: clean(w.avoid), ai: !!w.ai,
+           note: String(w.note || `Pagal tavo norą „${text}“.`).slice(0, 160) };
+  const occ = OCCASIONS[w.occasion] ? w.occasion : (stylist && stylist.occasion) || state.lastOccasion || "school";
+  wishBusy = false;
+  $("wishQ").value = "";
+  applyStylist(occ, 0);
+  render();
+}
+
 function applyStylist(occasion, index) {
   const list = suggestOutfits(occasion);
   if (!list.length) { stylist = { occasion, index:0, count:0, text:"Šiai progai tinkamo derinio sudėti nepavyko.", from:"" }; return; }
@@ -1993,7 +2100,7 @@ function applyStylist(occasion, index) {
                        : "Tavo spinta dar tuščia, todėl viskas iš katalogo. Įkelk savo drabužių – pirmiausia rinksiuosi juos.")
     : `Iš tavo spintos: ${list2(mine)}.` + (cat.length ? ` Iš katalogo pridėta: ${list2(cat)}.` : "");
   stylist = { occasion, index: index % list.length, count: list.length,
-              text: `${OCCASIONS[occasion].intro} ${esc(explainColors(pick.items))}`, from,
+              text: `${esc(wxLine())} ${wish ? esc(wish.note) : OCCASIONS[occasion].intro} ${esc(explainColors(pick.items))}`.trim(), from,
               sponsor: pickSponsored(occasion, pick.items) };
 }
 
@@ -2015,12 +2122,20 @@ function pickSponsored(occasion, outfit) {
   return { id: best.item.id, prev: replaced ? replaced.id : null, tried: false, shop: false };
 }
 
+const ICON_SEND = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>`;
+const ICON_NEXT = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
 function renderStylist() {
   $("occasions").innerHTML = Object.entries(OCCASIONS).map(([key, o]) =>
-    `<button class="${stylist && stylist.occasion === key ? "active" : ""}" data-occasion="${key}">${o.short}</button>`).join("");
-  $("advice").hidden = !stylist;
+    `<button class="${stylist && !wish && stylist.occasion === key ? "active" : ""}" data-occasion="${key}">${o.short}</button>`).join("");
+  $("wishGo").disabled = wishBusy;
+  $("wishGo").innerHTML = wishBusy ? `<span class="spin" aria-hidden="true"></span>` : ICON_SEND;
+  $("advice").hidden = !stylist && !wishBusy;
+  if (wishBusy) { $("advice").innerHTML = `<p class="from">Stilistas galvoja…</p>`; return; }
   if (!stylist) return;
-  let html = `<p>${stylist.text}</p><p class="from">${stylist.from}</p>` +
+  const gap = findGap();
+  let html = (wish ? `<p class="wish-tag"><span>Tavo noras: „${esc(wish.text)}“${wish.ai ? "" : " · be DI"}</span><button class="link" id="wishClear" aria-label="Atšaukti norą">Atšaukti</button></p>` : "") +
+    `<p>${stylist.text}</p><p class="from">${stylist.from}</p>` +
+    (gap ? `<button class="gap" data-gap="${esc(gap.q)}"><span><span class="muted">${gap.text}</span> <b>Palyginti parduotuvėse</b></span>${ICON_NEXT}</button>` : "") +
     (stylist.count > 1 ? `<button class="link" id="nextLook">Kitas variantas (${stylist.index + 1} iš ${stylist.count})</button>` : "");
   const sp = stylist.sponsor, ad = sp && byId(sp.id);
   if (ad) {
@@ -2993,7 +3108,12 @@ document.addEventListener("click", e => {
   }
   if (el.id === "shopBtn") stylist.sponsor.shop = true;
   // --- Stilistas ---
-  if (d.occasion) applyStylist(d.occasion, 0);
+  if (el.id === "wishClear") { wish = null; applyStylist(stylist.occasion, 0); }
+  if (d.gap) {   // ko trūksta – į Atrasti, stilistas ieško kelių parduotuvių prekių
+    state.view = "shop"; shopTab = "discover"; disc.mode = "stylist";
+    $("stylQ").value = d.gap; render(); askStylist(d.gap); window.scrollTo({ top: 0 }); return;
+  }
+  if (d.occasion) { wish = null; applyStylist(d.occasion, 0); }
   else if (el.id === "nextLook") applyStylist(stylist.occasion, stylist.index + 1);
   // Jei derinį pakeitė pats vartotojas – stilisto paaiškinimas nebetinka, paslepiam
   else if (d.item || d.remove || d.outfit || d.delitem || d.gender || el.id === "clearAll") stylist = null;
@@ -3009,7 +3129,7 @@ document.addEventListener("click", e => {
   if (el.id === "saveOutfit") { saveOutfit(); return; }
   if (d.del) { deleteOutfit(Number(d.del)); return; }
   if (d.outfit) openOutfit(Number(d.outfit));
-  if (!d.outfit && !d.occasion && el.id !== "nextLook") {   // kitas drabužis – originali spalva
+  if (!d.outfit && !d.occasion && el.id !== "nextLook" && el.id !== "wishClear") {   // kitas drabužis – originali spalva
     if (state.worn.top !== prevTop) delete state.tint.top;
     if (state.worn.outer !== prevOuter) delete state.tint.outer;
   }

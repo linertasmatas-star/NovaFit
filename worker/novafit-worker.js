@@ -13,6 +13,8 @@
 // /discover?cat=top|bottom|outer&size=M&gender=male|female – tikros prekės iš parduotuvių sąrašo (STORES).
 // /stylist (POST) – DI stilistas (Nexos) atrenka 6 prekes iš parduotuvių pagal prašymą, spintą ir dydį.
 //   NEXOS_CHAT_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
+// /wish (POST) – DI (Nexos) supranta vartotojo įrašytą progą ar norą („einu į teatrą“, „be džinsų“) ir grąžina
+//   progą + kokių drabužių tipų norėti / vengti. Patį derinį iš SPINTOS sudeda programėlė – DI drabužių neišgalvoja.
 // /image?url=… – prekės nuotrauka (tik iš parduotuvių sąrašo ir Shopify CDN), kad ją galėtų naudoti DI.
 // /analyze – DI (Nexos) perskaito prekės ekrano kopiją: pavadinimas, kaina, tipas, kur drabužis.
 //   NEXOS_VISION_MODEL (Text) – nebūtinas; jei nenurodytas, parenkamas Gemini Flash Lite / GPT mini.
@@ -94,6 +96,12 @@ export default {
         if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
         const body = await request.json().catch(() => ({}));
         return json(await stylist(env, body));
+      }
+      if (url.pathname === '/wish' && request.method === 'POST') {
+        const limit = await countLimit(request, env, 'wish', 30);
+        if (limit) return json({ error: 'limit', reason: 'hour' }, 429);
+        const body = await request.json().catch(() => ({}));
+        return json(await wishParse(env, body));
       }
       if (url.pathname === '/image' && request.method === 'GET') {
         const limit = await countLimit(request, env, 'img', 120);
@@ -377,6 +385,48 @@ async function stylist(env, b) {
     return { intro: String(d.intro || '').slice(0, 200), items, ai: true, model };
   } catch (e) {
     return fallback('Stilistas dabar nepasiekiamas – štai kelios prekės su tavo dydžiu.');
+  }
+}
+
+// ---------- Įrašytas noras → proga ir drabužių tipai ----------
+const OCCASION_IDS = ['school', 'sport', 'party', 'date'];
+const TYPE_LT = { tshirt: 'marškinėliai', oversize: 'laisvi marškinėliai', sweater: 'megztinis', hoodie: 'džemperis su gobtuvu',
+  shirt: 'marškiniai', jeans: 'džinsai', trousers: 'kostiuminės kelnės', pants: 'kelnės', widepants: 'plačios kelnės', shorts: 'šortai',
+  skirt: 'sijonas', jacket: 'striukė / švarkas', coat: 'paltas / žieminė striukė', sneakers: 'sportbačiai', boots: 'batai / aulinukai',
+  cap: 'kepurė su snapeliu', beanie: 'žieminė kepurė' };
+async function wishParse(env, b) {
+  const wish = String(b.wish || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+  if (!wish) return { error: 'empty' };
+  if (!env.NEXOS_API_KEY) return { error: 'nexos' };
+  const w = b.weather && typeof b.weather === 'object'
+    ? `${Math.round(Number(b.weather.t) || 0)}°C, ${String(b.weather.name || '').slice(0, 30)}` : 'nežinomas';
+  let model;
+  try { model = env.NEXOS_CHAT_MODEL || await visionModel(env); } catch (e) { model = null; }
+  if (!model) return { error: 'nexos' };
+  const types = Object.entries(TYPE_LT).map(([k, v]) => `${k} = ${v}`).join('; ');
+  const prompt =
+    `Tu – NovaFit stilisto pagalbininkas jaunimui Lietuvoje. Vartotojas (${b.gender === 'female' ? 'mergina' : 'vaikinas'}) parašė, ` +
+    `kur eina arba ko nori iš aprangos: „${wish}“. Oras dabar: ${w}.\n` +
+    `Progos: school = mokykla / kasdien, sport = sportas, party = šventė / išėjimas / teatras, date = pasimatymas.\n` +
+    `Drabužių tipai: ${types}.\n` +
+    `Atsakyk TIK JSON: {"occasion":"viena iš progų","prefer":["tipai, kurių norėtų"],"avoid":["tipai, kurių nenori"],` +
+    `"note":"vienas trumpas sakinys lietuviškai, ką atsižvelgei, be emoji"}. ` +
+    `Jei žinutė ne apie aprangą ar progą – {"occasion":"school","prefer":[],"avoid":[],"note":"Galiu padėti tik su apranga."}.`;
+  try {
+    const r = await fetch('https://api.nexos.ai/v1/chat/completions', {
+      method: 'POST', headers: { 'Authorization': `Bearer ${env.NEXOS_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, temperature: 0.2, max_tokens: 250, messages: [{ role: 'user', content: prompt }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { error: 'nexos' };
+    const text = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '');
+    const m = text.match(/\{[\s\S]*\}/);
+    const d = JSON.parse(m ? m[0] : text);
+    const clean = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => TYPE_IDS.includes(x)))].slice(0, 6);
+    return { occasion: OCCASION_IDS.includes(d.occasion) ? d.occasion : 'school', prefer: clean(d.prefer), avoid: clean(d.avoid),
+             note: String(d.note || '').slice(0, 160), ai: true };
+  } catch (e) {
+    return { error: 'nexos' };
   }
 }
 
