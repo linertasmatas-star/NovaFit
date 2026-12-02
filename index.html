@@ -146,7 +146,6 @@
   .wx .temp b { font-weight:300; font-size:56px; line-height:60px; letter-spacing:-1.5px; }
   .wx .temp span { font-weight:600; font-size:15px; line-height:20px; }
   .wx .temp small { font-weight:500; font-size:13px; line-height:18px; margin-top:4px; }
-  .wx .credit { right:12px; bottom:8px; font-size:13px; line-height:18px; padding:1px 8px; border-radius:999px; background:rgba(22,21,27,.45); color:#F4F3F7; }
   .wx.dark .temp { color:#fff; text-shadow:0 1px 8px rgba(10,30,60,.35); }
   .stage.wx-dark #bodyInfo { color:#D9D7E0 !important; }
   .stage.wx-on .word { display:none; }
@@ -650,6 +649,7 @@
       <div class="card pf-card">
         <button class="pf-danger" id="pfDelete">Ištrinti mano duomenis</button>
         <p class="hint" id="pfDeleteMsg"></p>
+        <p class="hint">Orų duomenys: <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--accent-text)">Open-Meteo.com</a> (CC BY 4.0).</p>
       </div>
     </div>
   </section>
@@ -2649,7 +2649,7 @@ function renderView() {
 }
 
 // ===================== ORAS =====================
-// Open-Meteo: nemokamas nekomerciniam naudojimui, be rakto (CC BY 4.0 – rodom „Orai: Open-Meteo“).
+// Open-Meteo: nemokamas nekomerciniam naudojimui, be rakto (CC BY 4.0 – šaltinis paminėtas Profilio apačioje).
 // Vieta – iš naršyklės; jei neleidžia ar neatsako per 6 s – Vilnius. Rezultatas atsimenamas 30 min.
 // Demonstracijai: paspaudus temperatūrą scena persijungia; arba nuoroda su ?oras=sniegas (giedra/debesuota/lietus/sniegas/audra, + &naktis).
 const WX_KEY = "novafit-oras";
@@ -2770,8 +2770,7 @@ function renderWeather() {
   }
   if (scene === "audra") h += `<i class="flash"></i>`;
   h += `<button class="temp" id="wxTemp" title="${weather.demo ? "Demonstracija: paspausk – kitas oras" : "Paspausk – kitas oras (demonstracijai)"}">
-      <b>${deg(weather.t)}</b><span>${weather.name}${night ? " · naktis" : ""}</span><small>↑${deg(weather.hi)} ↓${deg(weather.lo)}</small></button>
-    <small class="credit">Orai: Open-Meteo${weather.demo ? " · demonstracija" : ""}</small>`;
+      <b>${deg(weather.t)}</b><span>${weather.name}${night ? " · naktis" : ""}</span><small>↑${deg(weather.hi)} ↓${deg(weather.lo)}</small></button>`;
   box.innerHTML = h;
   box.querySelectorAll(".sky, .sun, .moon, .puffs, .cloud, .drop, .flake, .star, .flash, .fog, .hills").forEach(el => el.setAttribute("aria-hidden", "true"));
 }
