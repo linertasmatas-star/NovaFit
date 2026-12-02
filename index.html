@@ -216,6 +216,7 @@
   .item:hover { border-color:#4A4954; }
   .item.worn { border:2px solid var(--accent); background:var(--accent-soft); padding:5px; }
   .item canvas.thumb { width:100%; height:84px; display:block; border-radius:10px; background:var(--stage); }
+  .item img.thumb { width:100%; height:84px; display:block; border-radius:10px; background:#fff; object-fit:contain; }
   .item b { display:block; font-size:13px; line-height:18px; font-weight:600; margin-top:6px; }
   .item small { display:block; color:var(--muted); font-size:13px; line-height:18px; }
   .item .tag { position:absolute; top:10px; left:10px; background:rgba(22,21,27,.85); }
@@ -807,30 +808,30 @@ const CATEGORIES = {
 
 // Drabužių katalogas. "type" nusako, kokia forma drabužis piešiamas.
 const CATALOG = [
-  { id:1,  name:"Balti marškinėliai",   category:"top",    type:"tshirt",   color:"#f4f4f4", style:"Kasdienis" },
-  { id:2,  name:"Juodi marškinėliai",   category:"top",    type:"tshirt",   color:"#2b2b2b", style:"Kasdienis" },
-  { id:3,  name:"Smėlinis megztinis",   category:"top",    type:"sweater",  color:"#d8c3a0", style:"Kasdienis" },
-  { id:15, name:"Žalias megztinis",      category:"top",    type:"sweater",  color:"#6f8f5e", style:"Sportinis" },
-  { id:20, name:"Pilkas džemperis su kapišonu", category:"top", type:"hoodie", color:"#8a8d93", style:"Sportinis" },
-  { id:21, name:"Juodas džemperis su kapišonu", category:"top", type:"hoodie", color:"#2b2b2b", style:"Kasdienis" },
-  { id:16, name:"Balti laisvi marškinėliai", category:"top", type:"oversize", color:"#f4f4f4", style:"Kasdienis" },
-  { id:17, name:"Juodi laisvi marškinėliai", category:"top", type:"oversize", color:"#2b2b2b", style:"Kasdienis" },
-  { id:4,  name:"Balti marškiniai",     category:"top",    type:"shirt",    color:"#f2f2f2", style:"Elegantiškas" },
-  { id:5,  name:"Klasikiniai džinsai",  category:"bottom", type:"jeans",    color:"#3d5a80", style:"Kasdienis" },
-  { id:22, name:"Šviesūs džinsai",      category:"bottom", type:"jeans",    color:"#7393b8", style:"Kasdienis" },
-  { id:23, name:"Tamsiai pilkos kostiuminės kelnės", category:"bottom", type:"trousers", color:"#3b3f47", style:"Elegantiškas" },
-  { id:24, name:"Smėlinės kostiuminės kelnės",       category:"bottom", type:"trousers", color:"#c4ae88", style:"Elegantiškas" },
+  { id:1,  name:"Balti marškinėliai",   category:"top",    type:"tshirt",   color:"#f4f4f4", style:"Kasdienis", img:"assets/basics/marskineliai-balti.jpg" },
+  { id:2,  name:"Juodi marškinėliai",   category:"top",    type:"tshirt",   color:"#232323", style:"Kasdienis", img:"assets/basics/marskineliai-juodi.jpg" },
+  { id:3,  name:"Smėlinis megztinis",   category:"top",    type:"sweater",  color:"#d8c3a0", style:"Kasdienis", old:true },
+  { id:15, name:"Žalias megztinis",      category:"top",    type:"sweater",  color:"#6f8f5e", style:"Sportinis", old:true },
+  { id:20, name:"Pilkas džemperis su gobtuvu", category:"top", type:"hoodie", color:"#a7a7a7", style:"Sportinis", img:"assets/basics/dzemperis-pilkas.jpg" },
+  { id:21, name:"Juodas džemperis su gobtuvu", category:"top", type:"hoodie", color:"#1f1f1f", style:"Kasdienis", img:"assets/basics/dzemperis-juodas.jpg" },
+  { id:16, name:"Balti laisvi marškinėliai", category:"top", type:"oversize", color:"#f4f4f4", style:"Kasdienis", old:true },
+  { id:17, name:"Juodi laisvi marškinėliai", category:"top", type:"oversize", color:"#2b2b2b", style:"Kasdienis", old:true },
+  { id:4,  name:"Balti marškiniai",     category:"top",    type:"shirt",    color:"#f2f2f2", style:"Elegantiškas", old:true },
+  { id:5,  name:"Mėlyni džinsai",       category:"bottom", type:"jeans",    color:"#2f4d78", style:"Kasdienis", img:"assets/basics/dzinsai.jpg" },
+  { id:22, name:"Šviesūs džinsai",      category:"bottom", type:"jeans",    color:"#7393b8", style:"Kasdienis", old:true },
+  { id:23, name:"Juodos klasikinės kelnės", category:"bottom", type:"trousers", color:"#202020", style:"Elegantiškas", img:"assets/basics/kelnes-klasikines.jpg" },
+  { id:24, name:"Smėlinės kostiuminės kelnės",       category:"bottom", type:"trousers", color:"#c4ae88", style:"Elegantiškas", old:true },
   { id:18, name:"Platūs džinsai",       category:"bottom", type:"widepants", color:"#5b7fa8", style:"Kasdienis", old:true },
   { id:19, name:"Smėlinės plačios kelnės", category:"bottom", type:"widepants", color:"#cdb891", style:"Kasdienis", old:true },
-  { id:6,  name:"Juodos kelnės",        category:"bottom", type:"pants",    color:"#262626", style:"Elegantiškas" },
-  { id:7,  name:"Pilki šortai",         category:"bottom", type:"shorts",   color:"#9a9a9a", style:"Sportinis" },
-  { id:8,  name:"Juodas sijonas",       category:"bottom", type:"skirt",    color:"#262626", style:"Elegantiškas" },
-  { id:9,  name:"Balti sportbačiai",    category:"shoes",  type:"sneakers", color:"#ffffff", style:"Sportinis" },
-  { id:10, name:"Rudi aulinukai",       category:"shoes",  type:"boots",    color:"#6b4226", style:"Kasdienis" },
-  { id:11, name:"Juoda striukė",        category:"outer",  type:"jacket",   color:"#2b2b2f", style:"Kasdienis" },
-  { id:12, name:"Smėlinis paltas",      category:"outer",  type:"coat",     color:"#c19a6b", style:"Elegantiškas" },
-  { id:13, name:"Juoda kepurė su snapeliu", category:"hat", type:"cap",     color:"#222222", style:"Sportinis" },
-  { id:14, name:"Juoda žieminė kepurė", category:"hat",    type:"beanie",   color:"#2b2b2b", style:"Kasdienis" },
+  { id:6,  name:"Juodos sportinės kelnės", category:"bottom", type:"pants",  color:"#222222", style:"Sportinis", img:"assets/basics/kelnes-sportines.jpg" },
+  { id:7,  name:"Pilki šortai",         category:"bottom", type:"shorts",   color:"#9a9a9a", style:"Sportinis", old:true },
+  { id:8,  name:"Juodas sijonas",       category:"bottom", type:"skirt",    color:"#262626", style:"Elegantiškas", old:true },
+  { id:9,  name:"Balti sportbačiai",    category:"shoes",  type:"sneakers", color:"#ffffff", style:"Sportinis", old:true },
+  { id:10, name:"Rudi aulinukai",       category:"shoes",  type:"boots",    color:"#6b4226", style:"Kasdienis", old:true },
+  { id:11, name:"Juoda striukė",        category:"outer",  type:"jacket",   color:"#2b2b2f", style:"Kasdienis", old:true },
+  { id:12, name:"Smėlinis paltas",      category:"outer",  type:"coat",     color:"#c19a6b", style:"Elegantiškas", old:true },
+  { id:13, name:"Juoda kepurė su snapeliu", category:"hat", type:"cap",     color:"#222222", style:"Sportinis", old:true },
+  { id:14, name:"Juoda žieminė kepurė", category:"hat",    type:"beanie",   color:"#2b2b2b", style:"Kasdienis", old:true },
 
   // REMIAMI drabužiai – taip NovaFit uždirbtų: prekės ženklas moka komisinį, kai vartotojas nueina į parduotuvę.
   // DĖMESIO: prekės ženklas, kainos ir drabužiai čia IŠGALVOTI (demonstracija). Kai tikras ženklas sutiks –
@@ -1113,13 +1114,13 @@ function renderCatalog() {
   $("catalog").innerHTML = `<p class="basics-intro">Baziniai drabužiai: pasimatuok ant avataro, o patikusį rask parduotuvėse.</p>` + items.map(i => `
     <div class="item own basic ${state.worn[i.category] === i.id ? "worn" : ""}">
       <button class="open" data-item="${i.id}" aria-pressed="${state.worn[i.category] === i.id}" title="Pasimatuoti / nuimti">
-        <canvas class="thumb" width="236" height="168" data-thumbitem="${i.id}"></canvas>
+        ${i.img ? `<img class="thumb" src="${i.img}" alt="" loading="lazy">` : `<canvas class="thumb" width="236" height="168" data-thumbitem="${i.id}"></canvas>`}
         <b>${i.name}</b><small>${CATEGORIES[i.category]}</small>
       </button>
       <button class="link find" data-find="${esc(i.name.toLowerCase())}">Rasti parduotuvėse</button>
     </div>`).join("");
   // Miniatiūros piešiamos iš tų pačių sluoksnių, kurie uždedami ant avataro
-  for (const i of items) {
+  for (const i of items.filter(i => !i.img)) {
     const cv = document.querySelector(`canvas[data-thumbitem="${i.id}"]`);
     paintThumb(cv, i).catch(err => console.error(err));
   }
@@ -1986,7 +1987,7 @@ function suggestOutfits(occasion) {
   const w = weather, cold = w && w.t <= 8, mild = w && w.t >= 15;
   // Be striukės: šaltą dieną – blogai, šiltą (nuo 15°) – gerai
   const skipOuter = cold ? -3 : mild ? rule.skip.outer + 2.5 : rule.skip.outer;
-  const skipHat = cold ? rule.skip.hat - 1 : rule.skip.hat;
+  const skipHat = rule.skip.hat;   // šalta – pliusą gauna tik žieminė kepurė (extraScore), ne bet kokia
   // Kiekvienai vietai: jei spintoje yra progai gerai tinkančių (2–3 balai) – renkamės tik iš jų.
   // Jei savi tinka tik šiaip sau arba jų nėra – pridedam ir katalogą (savi vis tiek gauna pirmenybę).
   const options = {};
@@ -1996,6 +1997,7 @@ function suggestOutfits(occasion) {
     // Remiami drabužiai į patį derinį nepatenka – jie siūlomi atskirai, su aiškia žyma
     options[cat] = good.length ? good : [...mine, ...shown().filter(i => i.category === cat && fits(i) && !i.sponsored)];
     if (cat === "outer" || cat === "hat") options[cat] = [...options[cat], null];   // galima ir be jų
+    if (!options[cat].length) options[cat] = [null];   // nėra nei spintoje, nei pagrinduose (pvz. avalynės) – be jos
   }
   const results = [];
   for (const top of options.top) for (const bottom of options.bottom) for (const shoes of options.shoes)
@@ -2012,7 +2014,7 @@ function suggestOutfits(occasion) {
     score += colors / pairs * 3;
     const accents = new Set(items.filter(i => !isNeutral(i.color)).map(i => colorName(i.color)));
     if (accents.size > 2) score -= 2;          // per daug ryškių spalvų
-    results.push({ items, score, core: `${top.id}-${bottom.id}-${shoes.id}` });
+    results.push({ items, score, core: [top, bottom, shoes].map(i => i ? i.id : 0).join("-") });
   }
   results.sort((a, b) => b.score - a.score);
   // „Kitas variantas“ turi matomai skirtis – paliekam po vieną geriausią kiekvienam viršaus+apačios+batų trejetui
@@ -2041,6 +2043,7 @@ function extraScore(i) {
     if (cold && ["sweater", "hoodie"].includes(i.type)) s += 1;
     if (freezing && i.type === "coat") s += 2;
     if (cold && i.type === "beanie") s += 1.5;
+    if (cold && i.type === "cap") s -= 2;   // kepurė su snapeliu žiemą – ne
     if (cold && i.type === "shorts") s -= 4;
     if (warm && ["sweater", "hoodie", "coat", "boots", "beanie"].includes(i.type)) s -= 2;
     if (warm && ["tshirt", "oversize", "shorts", "cap"].includes(i.type)) s += 1;
@@ -2059,10 +2062,10 @@ const wxLine = () => !weather ? "" : `${weather.name}, ${deg(weather.t)}.`;
 function findGap(items) {
   if (!weather) return null;
   const cold = weather.t <= 8 || weather.scene === "sniegas", wet = ["lietus", "audra", "sniegas"].includes(weather.scene);
-  const need = i => (cold && ["outer", "hat"].includes(i.category)) || (wet && i.category === "shoes") || (cold && i.category === "top");
-  const order = ["outer", "shoes", "hat", "top"];   // svarbiausia – striukė, tada batai
-  const it = items.filter(i => !isMine(i.id) && need(i)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category))[0];
-  return it ? { q: it.name.toLowerCase(), text: `${it.name} – iš pagrindų, ne tavo spintos.` } : null;
+  const has = cat => items.some(i => i.category === cat) || wardrobe.some(i => i.category === cat);
+  if (cold && !has("outer")) return { q: "šilta žieminė striukė", text: "Šaltam orui trūksta striukės." };
+  if (wet && !wardrobe.some(i => i.type === "boots")) return { q: "batai lietui ir sniegui", text: "Neturi batų lietui ar sniegui?" };
+  return null;
 }
 // Įrašytas noras be DI: paprastos taisyklės pagal žodžius (atsarginis variantas, jei tarpininkas nepasiekiamas)
 const WISH_WORDS = [
