@@ -717,6 +717,7 @@
   </div>
 </div>
 
+<script src="assets/outfits.js"></script>
 <script>
 // =====================================================================
 // 1. DUOMENYS – čia lengva pridėti ar pakeisti drabužius
@@ -1416,15 +1417,12 @@ const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 
 function saveOutfit() {
   const msg = $("saveMsg");
-  if (!Object.keys(state.worn).length) {
+  const r = NovaOutfits.addOutfit(outfits, state, $("outfitName").value, new Date());
+  if (!r.ok) {
     msg.className = "hint"; msg.textContent = "Pirmiausia apvilk bent vieną drabužį – spausk drabužį spintoje arba „Pasiūlyk derinį“.";
     return;
   }
-  const name = $("outfitName").value.trim() || `Derinys ${outfits.length + 1}`;
-  outfits.unshift({
-    id: Date.now(), name, created: new Date().toISOString(),
-    gender: state.gender, height: state.height, weight: state.weight, worn: { ...state.worn }, tint: { ...state.tint }
-  });
+  outfits = r.outfits;
   const ok = persist();
   $("outfitName").value = "";
   msg.className = ok ? "hint ok" : "hint";

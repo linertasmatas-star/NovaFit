@@ -1,0 +1,6 @@
+tuscias: Pirmiausia apvilk bent vieną drabužį – spausk drabužį spintoje arba „Pasiūlyk derinį“.
+po 3: Derinys 3, Derinys 2, Derinys 1
+istrynus 1 ir issaugojus: Derinys 3, Derinys 3, Derinys 2
+pranesimas: Išsaugota! Rasi „Mano deriniuose“.
+po perkrovimo: Derinys 3, Derinys 3, Derinys 2
+klaidos: nera
