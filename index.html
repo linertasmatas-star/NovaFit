@@ -180,6 +180,8 @@
   .advice .gap { width:100%; min-height:44px; margin-top:8px; padding:12px 0 0; border:0; border-top:1px solid var(--line); background:none;
                  display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; font-size:13px; line-height:18px; color:var(--ink); }
   .advice .gap b { color:var(--accent-text); font-weight:600; }
+  .add-btns { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .add-btns .btn { cursor:pointer; padding:0 10px; gap:6px; white-space:nowrap; }
   /* DI peržiūros mygtukas scenos apačioje – avataras pakeltas, kad mygtukas neuždengtų pėdų */
   .stage-real { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:2; height:44px; border-radius:999px; padding:0 18px; white-space:nowrap; }
   .stage-real:active { transform:translateX(-50%) scale(.97); }
@@ -589,6 +591,16 @@
         </form>
         <div class="advice" id="advice" hidden></div>
       </div>
+      <div class="card add-card" style="margin-top:16px">
+        <div class="section-head"><h2>Pridėti drabužį</h2></div>
+        <div class="add-btns">
+          <button class="btn btn-secondary" id="addFromShop">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Iš parduotuvės</button>
+          <label class="btn btn-secondary" for="photoInput" tabindex="0" role="button" data-for="photoInput">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>Iš nuotraukos</label>
+        </div>
+        <p class="hint">Prekės nuoroda ar ekrano kopija – arba tavo drabužio nuotrauka. Jis iškart atsiras ant avataro ir tavo spintoje.</p>
+      </div>
       <div class="card" style="margin-top:16px">
         <div class="section-head"><h2>Dabartinis derinys</h2><button class="link" id="clearAll">Nurengti viską</button></div>
         <ul class="worn-list" id="wornList"></ul>
@@ -614,9 +626,6 @@
       <p class="hint" id="wardrobeMsg"></p>
       <!-- Laukeliai nematomi, bet ne „hidden“: telefonuose paslėptas laukelis galerijos neatidaro.
            cameraInput telefone iškart atidaro kamerą, photoInput – galeriją (kompiuteryje abu – failų langą). -->
-      <input type="file" id="photoInput" class="sr" accept="image/*" tabindex="-1">
-      <input type="file" id="shotInput" class="sr" accept="image/*" tabindex="-1">
-      <input type="file" id="cameraInput" class="sr" accept="image/*" capture="environment" tabindex="-1">
     </div>
 
     <!-- PARDUOTUVĖS (demonstracinė imitacija) -->
@@ -710,6 +719,11 @@
 </div>
 
 <!-- LAPAS: kaip pridėti drabužį – nufotografuoti ar iš galerijos -->
+<!-- Nuotraukų laukeliai – už skilčių ribų: veikia ir iš pagrindinio ekrano, ir iš spintos
+     (telefonuose paslėptoje skiltyje esantis laukelis galerijos neatidaro) -->
+<input type="file" id="photoInput" class="sr" accept="image/*" tabindex="-1">
+<input type="file" id="shotInput" class="sr" accept="image/*" tabindex="-1">
+<input type="file" id="cameraInput" class="sr" accept="image/*" capture="environment" tabindex="-1">
 <div class="modal bottom" id="addSheet" hidden>
   <button class="backdrop" data-close="addSheet" aria-label="Uždaryti" tabindex="-1"></button>
   <div class="card sheet add-sheet" role="dialog" aria-modal="true" aria-labelledby="addSheetTitle">
@@ -3121,6 +3135,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (el.id === "addItem" || el.id === "itemRetake") { openAddSheet(); return; }
+  if (el.id === "addFromShop") { openAddSheet(); setTimeout(() => $("linkInput").focus(), 50); return; }
   if (el.id === "linkGo") return;   // tvarko formos „submit“
   if (d.close === "addSheet") { closeAddSheet(); return; }
   if (d.close === "sizeSheet") { $("sizeSheet").hidden = true; return; }
