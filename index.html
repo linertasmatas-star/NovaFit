@@ -531,7 +531,8 @@
     <div class="pedestal"></div>
     <canvas id="avatar" width="620" height="800" role="img" aria-label="Avataras su dabartiniu deriniu"></canvas>
     <canvas id="avatar3d" class="av3d" hidden role="img" aria-label="3D avataras – suk pirštu"></canvas>
-    <div class="mode" role="group" aria-label="Avataro vaizdas">
+    <!-- 2D/3D jungiklis paslėptas (2026-12-02): rodomas tik 2D avataras. 3D kodas ir failai palikti – grąžinti: nuimti „hidden“ ir 3D eilutę restore(). -->
+    <div class="mode" role="group" aria-label="Avataro vaizdas" hidden>
       <button data-mode="2d" aria-pressed="true">2D</button>
       <button data-mode="3d" aria-pressed="false">3D</button>
     </div>
@@ -1426,7 +1427,7 @@ function restore() {
   state.onboarded = !!p.onboarded;
   state.worn = cleanWorn(data.current);
   state.tint = cleanTint(data.tint);
-  if (data.mode === "3d") state.mode = "3d";
+  // 3D vaizdas kol kas išjungtas – visada 2D (buvo: if (data.mode === "3d") state.mode = "3d";)
   if (data.sizes && typeof data.sizes === "object")
     for (const [id, sz] of Object.entries(data.sizes)) { const it = byId(Number(id)); if (it && it.sizes && it.sizes[sz]) state.sizes[id] = sz; }
   outfits = Array.isArray(data.outfits) ? data.outfits.map(o => ({ ...o, worn: cleanWorn(o.worn), tint: cleanTint(o.tint) })) : [];
