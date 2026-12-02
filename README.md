@@ -9,6 +9,7 @@ Atsisiųskite visą repozitoriją (Code → Download ZIP), išskleiskite ir du k
 https://linertasmatas-star.github.io/NovaFit/
 
 ## Kas jau veikia (demo v21)
+- **Atidarius programėlę avataras iškart aprengtas**: jei nieko neapvilkta, stilistas parenka derinį šiandienai (mokyklai / kasdien) pagal orą. Stilisto kortelėje – „Pamatyti tikroviškai“ (DI peržiūra). DI peržiūra dabar veikia ir katalogo drabužiams: jų nuotrauka nupiešiama iš miniatiūros baltame fone
 - **„Kur šiandien eini?“**: 4 progos (Mokykla, Sportas, Šventė, Pasimatymas) + laukelis „Parašyk progą ar norą…“ (pvz. „einu į teatrą, be džinsų“). Noras → tarpininkas `/wish` → DI (Gemini per Nexos) grąžina progą ir kokių drabužių tipų norėti/vengti; derinį iš SPINTOS sudeda programėlė (DI drabužių neišgalvoja). Jei tarpininkas nepasiekiamas – paprastos taisyklės pagal žodžius (pažymima „be DI“)
 - Stilistas atsižvelgia į orą: šalta → striukė, megztinis, kepurė; lyja/sninga → batai; šilta (nuo 15°) → be striukės ir batų. Kai spintoje trūksta šiam orui reikalingo drabužio – eilutė „Neturi …? Palyginti parduotuvėse“ → Atrasti
 - **Oras scenoje už avataro** (tikras, Open-Meteo – nemokamas nekomerciniam naudojimui, be rakto): temperatūra, oro pavadinimas, dienos ↑/↓. Vieta iš naršyklės, jei neleidžia – Vilnius; atsimenama 30 min. Šaltinis (CC BY 4.0) paminėtas Profilio apačioje. 5 piešiamos scenos (giedra, debesuota, lietus, sniegas, audra) × diena/naktis. Demonstracijai: paspaudus temperatūrą – kitas oras, arba nuoroda `?oras=sniegas` (`giedra`, `debesuota`, `lietus`, `sniegas`, `audra`, + `&naktis`)

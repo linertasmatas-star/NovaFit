@@ -180,6 +180,7 @@
   .advice .gap { width:100%; min-height:44px; margin-top:8px; padding:12px 0 0; border:0; border-top:1px solid var(--line); background:none;
                  display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; font-size:13px; line-height:18px; color:var(--ink); }
   .advice .gap b { color:var(--accent-text); font-weight:600; }
+  .advice .see-real { width:100%; margin-top:4px; }
   .occasions button { height:44px; border-radius:14px; border:1px solid transparent; background:var(--surface-2); color:var(--muted); font-size:15px; font-weight:600; }
   .occasions button.active { background:var(--accent-soft); border-color:var(--accent); color:var(--ink); }
   .advice { margin-top:12px; font-size:15px; line-height:22px; }
@@ -1877,7 +1878,7 @@ function renderWornList() {
   const n = realItems().length;
   $("realRow").innerHTML = n
     ? `<button class="btn btn-secondary" data-real="outfit" style="width:100%;margin-top:8px">DI peržiūra (${n} ${n === 1 ? "drabužis" : "drabužiai"})</button>
-       <p class="hint" style="margin:6px 0 0">Tikroviškai uždedami drabužiai su nuotrauka – parduotuvės prekės ir tavo įkelti.</p>`
+       <p class="hint" style="margin:6px 0 0">DI uždeda drabužius ant tavo avataro – vaizdas apytikslis.</p>`
     : "";
 }
 
@@ -2085,6 +2086,16 @@ async function askWish(text) {
   render();
 }
 
+// Atidarius: jei nieko neapvilkta – stilistas iškart parenka derinį šiandienai (mokyklai / kasdien) pagal orą
+let autoDressed = false;
+function autoDress() {
+  if (autoDressed || !state.onboarded || stylist || Object.keys(state.worn).length) return;
+  autoDressed = true;
+  applyStylist("school", 0);
+  if (stylist) stylist.auto = true;
+  render();
+}
+
 function applyStylist(occasion, index) {
   const list = suggestOutfits(occasion);
   if (!list.length) { stylist = { occasion, index:0, count:0, text:"Šiai progai tinkamo derinio sudėti nepavyko.", from:"" }; return; }
@@ -2134,7 +2145,10 @@ function renderStylist() {
   if (!stylist) return;
   const gap = findGap();
   let html = (wish ? `<p class="wish-tag"><span>Tavo noras: „${esc(wish.text)}“${wish.ai ? "" : " · be DI"}</span><button class="link" id="wishClear" aria-label="Atšaukti norą">Atšaukti</button></p>` : "") +
-    `<p>${stylist.text}</p><p class="from">${stylist.from}</p>` +
+    (stylist.auto && !wish ? `<p class="from">Parinkau derinį šiandienai. Pakeisk progą arba parašyk savo.</p>` : "") +
+    `<p>${stylist.text}</p>` +
+    (realItems().length ? `<button class="btn btn-primary see-real" data-real="outfit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14.1L2.4 12.5a.5.5 0 0 1 0-1l6.1-1.6A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0Z"/></svg>Pamatyti tikroviškai</button>` : "") +
+    `<p class="from" style="margin-top:8px">${stylist.from}</p>` +
     (gap ? `<button class="gap" data-gap="${esc(gap.q)}"><span><span class="muted">${gap.text}</span> <b>Palyginti parduotuvėse</b></span>${ICON_NEXT}</button>` : "") +
     (stylist.count > 1 ? `<button class="link" id="nextLook">Kitas variantas (${stylist.index + 1} iš ${stylist.count})</button>` : "");
   const sp = stylist.sponsor, ad = sp && byId(sp.id);
@@ -2250,7 +2264,22 @@ function faceForAI(body, gender) {
 // Prekės nuotrauka: gyvoje versijoje – nuoroda, kompiuteryje bandant – pati nuotrauka
 async function garmentImage(item) {
   if (item.garment) return item.garment;                  // prekė iš internetinės parduotuvės – didesnė nuotrauka
-  if (!item.img) return item.photo;                       // savo įkeltas drabužis – jo nuotrauka
+  if (!item.img && item.photo) return item.photo;        // savo įkeltas drabužis – jo nuotrauka
+  if (!item.img) {                                        // katalogo drabužis – miniatiūra baltame fone
+    const cv = document.createElement("canvas"); cv.width = cv.height = 512;
+    await paintThumb(cv, item);
+    // Drabužis turi užpildyti kadrą (DI taip supranta geriau): randam jo ribas ir padidinam
+    const px = cv.getContext("2d").getImageData(0, 0, 512, 512).data;
+    let x0 = 512, y0 = 512, x1 = 0, y1 = 0;
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++)
+      if (px[(y * 512 + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 511; }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(680 / w, 680 / h);
+    const out = document.createElement("canvas"); out.width = out.height = 768;
+    const o = out.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, 768, 768);
+    o.drawImage(cv, x0, y0, w, h, (768 - w * k) / 2, (768 - h * k) / 2, w * k, h * k);
+    return out.toDataURL("image/jpeg", 0.9);
+  }
   if (location.protocol === "https:") return new URL(item.img, location.href).href;
   const b = await (await fetch(item.img)).blob();
   return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
@@ -2315,7 +2344,8 @@ function stopProgress() { clearInterval(realTimer); realTimer = null; realProg =
 // Drabužiai, kuriuos DI gali uždėti: turi nuotrauką (parduotuvės prekė arba savo įkeltas).
 // Tvarka: apačia → viršus → striukė (kiekvienas dedamas ant ankstesnio rezultato).
 function realItems() {
-  return ["bottom", "top", "outer"].map(c => state.worn[c] && byId(state.worn[c])).filter(i => i && (i.img || i.photo || i.garment));
+  // Katalogo drabužiai neturi nuotraukos – jai nupiešiam miniatiūrą baltame fone (garmentImage)
+  return ["bottom", "top", "outer"].map(c => state.worn[c] && byId(state.worn[c])).filter(Boolean);
 }
 
 async function tryOnOutfit() {
@@ -2835,7 +2865,9 @@ function nextDemoWeather() {
 }
 
 const deg = n => String(n).replace("-", "−") + "°";   // tikras minuso ženklas
+let wxReady = false;
 function renderWeather() {
+  wxReady = true; setTimeout(autoDress, 0);   // oras jau žinomas (arba ne) – galima rengti
   const box = $("wx"), stage = box.parentElement;
   stage.classList.toggle("wx-on", !!weather);
   box.hidden = !weather;
@@ -2956,6 +2988,7 @@ function closeOnboarding() {
   editing = false;
   state.onboarded = true;
   render(); renderSaved();
+  if (wxReady) autoDress();
 }
 
 // Matmens skaičiaus įvedimas ranka (− / + mygtukai tvarkomi paspaudimų dalyje)
