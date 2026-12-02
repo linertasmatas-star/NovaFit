@@ -1,0 +1,19 @@
+✔ derinio be drabužių išsaugoti negalima (1.121833ms)
+✔ derinys su vienu drabužiu išsaugomas su lytimi, ūgiu, svoriu, drabužiais ir spalvomis (0.488078ms)
+✔ naujausias derinys – sąrašo viršuje, senas sąrašas nepakeičiamas (0.134099ms)
+✔ vėliau pakeitus būseną išsaugotas derinys nepasikeičia (0.099813ms)
+✔ pavadinimo tarpai nukerpami, vien tarpai – kaip be pavadinimo (0.191256ms)
+✔ ištrynus derinį naujas negauna jau esančio pavadinimo (klaida) (1.383281ms)
+✔ tuščiame sąraše – „Derinys 1“ (0.191908ms)
+✔ turint „Derinys 1“ ir „Derinys 3“ – „Derinys 4“, tarpai neužpildomi (0.135229ms)
+✔ rankomis įvestas „Derinys 7“ skaičiuojamas – kitas „Derinys 8“ (0.31438ms)
+✔ kiti pavadinimai numeracijai įtakos neturi (0.295248ms)
+✔ jau išsaugoti deriniai su pasikartojančiais pavadinimais nekeičiami (0.175822ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 95.515849
