@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: derinio be drabužių išsaugoti negalima
+ok 1 - derinio be drabužių išsaugoti negalima
+  ---
+  duration_ms: 1.340135
+  type: 'test'
+  ...
+# Subtest: derinys su vienu drabužiu išsaugomas su lytimi, ūgiu, svoriu, drabužiais ir spalvomis
+ok 2 - derinys su vienu drabužiu išsaugomas su lytimi, ūgiu, svoriu, drabužiais ir spalvomis
+  ---
+  duration_ms: 0.644303
+  type: 'test'
+  ...
+# Subtest: naujausias derinys – sąrašo viršuje, senas sąrašas nepakeičiamas
+ok 3 - naujausias derinys – sąrašo viršuje, senas sąrašas nepakeičiamas
+  ---
+  duration_ms: 0.147123
+  type: 'test'
+  ...
+# Subtest: vėliau pakeitus būseną išsaugotas derinys nepasikeičia
+ok 4 - vėliau pakeitus būseną išsaugotas derinys nepasikeičia
+  ---
+  duration_ms: 0.104966
+  type: 'test'
+  ...
+# Subtest: pavadinimo tarpai nukerpami, vien tarpai – kaip be pavadinimo
+ok 5 - pavadinimo tarpai nukerpami, vien tarpai – kaip be pavadinimo
+  ---
+  duration_ms: 0.193418
+  type: 'test'
+  ...
+# Subtest: ištrynus derinį naujas negauna jau esančio pavadinimo (klaida)
+ok 6 - ištrynus derinį naujas negauna jau esančio pavadinimo (klaida)
+  ---
+  duration_ms: 1.199308
+  type: 'test'
+  ...
+# Subtest: tuščiame sąraše – „Derinys 1“
+ok 7 - tuščiame sąraše – „Derinys 1“
+  ---
+  duration_ms: 0.182572
+  type: 'test'
+  ...
+# Subtest: turint „Derinys 1“ ir „Derinys 3“ – „Derinys 4“, tarpai neužpildomi
+ok 8 - turint „Derinys 1“ ir „Derinys 3“ – „Derinys 4“, tarpai neužpildomi
+  ---
+  duration_ms: 0.138887
+  type: 'test'
+  ...
+# Subtest: rankomis įvestas „Derinys 7“ skaičiuojamas – kitas „Derinys 8“
+ok 9 - rankomis įvestas „Derinys 7“ skaičiuojamas – kitas „Derinys 8“
+  ---
+  duration_ms: 0.400719
+  type: 'test'
+  ...
+# Subtest: kiti pavadinimai numeracijai įtakos neturi
+ok 10 - kiti pavadinimai numeracijai įtakos neturi
+  ---
+  duration_ms: 0.538815
+  type: 'test'
+  ...
+# Subtest: jau išsaugoti deriniai su pasikartojančiais pavadinimais nekeičiami
+ok 11 - jau išsaugoti deriniai su pasikartojančiais pavadinimais nekeičiami
+  ---
+  duration_ms: 0.378344
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 93.610755

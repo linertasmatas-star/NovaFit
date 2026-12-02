@@ -44,3 +44,38 @@ test("pavadinimo tarpai nukerpami, vien tarpai – kaip be pavadinimo", () => {
   assert.equal(addOutfit([], state({ top: 1 }), "  Mokyklai  ", NOW).outfit.name, "Mokyklai");
   assert.equal(addOutfit([], state({ top: 1 }), "   ", NOW).outfit.name, "Derinys 1");
 });
+
+// --- 02: pavadinimai „Derinys N“ nesikartoja ---
+
+test("ištrynus derinį naujas negauna jau esančio pavadinimo (klaida)", () => {
+  const list = [{ id: 2, name: "Derinys 2", worn: { top: 1 } }]; // „Derinys 1“ ištrintas
+  const r = addOutfit(list, state({ top: 1 }), "", NOW);
+  assert.equal(r.outfit.name, "Derinys 3");
+});
+
+const { defaultOutfitName } = require("../assets/outfits.js");
+const named = (...names) => names.map((name, i) => ({ id: i, name, worn: { top: 1 } }));
+
+test("tuščiame sąraše – „Derinys 1“", () => {
+  assert.equal(defaultOutfitName([]), "Derinys 1");
+});
+
+test("turint „Derinys 1“ ir „Derinys 3“ – „Derinys 4“, tarpai neužpildomi", () => {
+  assert.equal(defaultOutfitName(named("Derinys 1", "Derinys 3")), "Derinys 4");
+});
+
+test("rankomis įvestas „Derinys 7“ skaičiuojamas – kitas „Derinys 8“", () => {
+  const first = addOutfit([], state({ top: 1 }), "Derinys 7", NOW);
+  const next = addOutfit(first.outfits, state({ top: 1 }), "", NOW);
+  assert.equal(next.outfit.name, "Derinys 8");
+});
+
+test("kiti pavadinimai numeracijai įtakos neturi", () => {
+  assert.equal(defaultOutfitName(named("Mokyklai", "Derinys", "Derinys 2b", "derinys 5")), "Derinys 1");
+});
+
+test("jau išsaugoti deriniai su pasikartojančiais pavadinimais nekeičiami", () => {
+  const old = named("Derinys 2", "Derinys 2");
+  const r = addOutfit(old, state({ top: 1 }), "", NOW);
+  assert.deepEqual(r.outfits.map(o => o.name), ["Derinys 3", "Derinys 2", "Derinys 2"]);
+});
