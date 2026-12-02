@@ -215,6 +215,9 @@
   .item .tag { position:absolute; top:10px; left:10px; background:rgba(22,21,27,.85); }
   .item .tag.t3d { background:var(--accent-soft); color:var(--accent-text); font-weight:600; }
   .item.own { padding:0; }
+  .basics-intro { grid-column:1/-1; margin:0 0 4px; color:var(--muted); font-size:13px; line-height:18px; }
+  .item.basic b, .item.basic small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item.basic .find { display:block; width:100%; min-height:44px; padding:0 8px 6px; font-size:13px; line-height:18px; text-align:left; }
   .item.own.worn { padding:0; }
   .item.own .open { width:100%; border:0; background:none; padding:6px; text-align:left; color:inherit; }
   .photo { position:relative; display:block; height:84px; border-radius:10px; overflow:hidden; background:var(--stage); }
@@ -790,22 +793,22 @@ const CATALOG = [
   { id:21, name:"Juodas džemperis su kapišonu", category:"top", type:"hoodie", color:"#2b2b2b", style:"Kasdienis" },
   { id:16, name:"Balti laisvi marškinėliai", category:"top", type:"oversize", color:"#f4f4f4", style:"Kasdienis" },
   { id:17, name:"Juodi laisvi marškinėliai", category:"top", type:"oversize", color:"#2b2b2b", style:"Kasdienis" },
-  { id:4,  name:"Žydri marškiniai",     category:"top",    type:"shirt",    color:"#a9c8ea", style:"Elegantiškas", old:true },
+  { id:4,  name:"Balti marškiniai",     category:"top",    type:"shirt",    color:"#f2f2f2", style:"Elegantiškas" },
   { id:5,  name:"Klasikiniai džinsai",  category:"bottom", type:"jeans",    color:"#3d5a80", style:"Kasdienis" },
   { id:22, name:"Šviesūs džinsai",      category:"bottom", type:"jeans",    color:"#7393b8", style:"Kasdienis" },
   { id:23, name:"Tamsiai pilkos kostiuminės kelnės", category:"bottom", type:"trousers", color:"#3b3f47", style:"Elegantiškas" },
   { id:24, name:"Smėlinės kostiuminės kelnės",       category:"bottom", type:"trousers", color:"#c4ae88", style:"Elegantiškas" },
   { id:18, name:"Platūs džinsai",       category:"bottom", type:"widepants", color:"#5b7fa8", style:"Kasdienis", old:true },
   { id:19, name:"Smėlinės plačios kelnės", category:"bottom", type:"widepants", color:"#cdb891", style:"Kasdienis", old:true },
-  { id:6,  name:"Juodos kelnės",        category:"bottom", type:"pants",    color:"#262626", style:"Elegantiškas", old:true },
-  { id:7,  name:"Pilki šortai",         category:"bottom", type:"shorts",   color:"#9a9a9a", style:"Sportinis", old:true },
-  { id:8,  name:"Bordo sijonas",        category:"bottom", type:"skirt",    color:"#7a2335", style:"Elegantiškas", old:true },
+  { id:6,  name:"Juodos kelnės",        category:"bottom", type:"pants",    color:"#262626", style:"Elegantiškas" },
+  { id:7,  name:"Pilki šortai",         category:"bottom", type:"shorts",   color:"#9a9a9a", style:"Sportinis" },
+  { id:8,  name:"Juodas sijonas",       category:"bottom", type:"skirt",    color:"#262626", style:"Elegantiškas" },
   { id:9,  name:"Balti sportbačiai",    category:"shoes",  type:"sneakers", color:"#ffffff", style:"Sportinis" },
-  { id:10, name:"Rudi batai",           category:"shoes",  type:"boots",    color:"#6b4226", style:"Kasdienis", old:true },
-  { id:11, name:"Džinsinė striukė",     category:"outer",  type:"jacket",   color:"#5b7fa8", style:"Kasdienis", old:true },
-  { id:12, name:"Smėlinis paltas",      category:"outer",  type:"coat",     color:"#c19a6b", style:"Elegantiškas", old:true },
-  { id:13, name:"Juoda kepuraitė",      category:"hat",    type:"cap",      color:"#222222", style:"Sportinis", old:true },
-  { id:14, name:"Žalia kepurė",         category:"hat",    type:"beanie",   color:"#4f7a5a", style:"Kasdienis", old:true },
+  { id:10, name:"Rudi aulinukai",       category:"shoes",  type:"boots",    color:"#6b4226", style:"Kasdienis" },
+  { id:11, name:"Juoda striukė",        category:"outer",  type:"jacket",   color:"#2b2b2f", style:"Kasdienis" },
+  { id:12, name:"Smėlinis paltas",      category:"outer",  type:"coat",     color:"#c19a6b", style:"Elegantiškas" },
+  { id:13, name:"Juoda kepurė su snapeliu", category:"hat", type:"cap",     color:"#222222", style:"Sportinis" },
+  { id:14, name:"Juoda žieminė kepurė", category:"hat",    type:"beanie",   color:"#2b2b2b", style:"Kasdienis" },
 
   // REMIAMI drabužiai – taip NovaFit uždirbtų: prekės ženklas moka komisinį, kai vartotojas nueina į parduotuvę.
   // DĖMESIO: prekės ženklas, kainos ir drabužiai čia IŠGALVOTI (demonstracija). Kai tikras ženklas sutiks –
@@ -1056,14 +1059,16 @@ const THUMB_VIEW = {
 // =====================================================================
 const $ = id => document.getElementById(id);
 // Drabužį randam pagal id – ir kataloge, ir mano spintoje
-// Rodomi drabužiai: senieji (old:true) paslėpti – juos keičia Blenderyje sukurti 3D drabužiai. Išsaugotuose deriniuose jie vis dar veikia.
-const shown = () => CATALOG.filter(i => !i.old && !i.shop);   // parduotuvės prekės – tik skirtuke „Parduotuvės“
+// „Pagrindai“: baziniai drabužiai, kuriuos galima pasimatuoti ir rasti parduotuvėse. Paslėpti: old:true,
+// parduotuvių prekės (tik „Parduotuvės“) ir išgalvotos „Remiama“ prekės (2026-12-02 – pirmame ekrane nieko išgalvoto).
+// Išsaugotuose deriniuose paslėpti drabužiai vis dar veikia.
+const shown = () => CATALOG.filter(i => !i.old && !i.shop && !i.sponsored && !(i.type === "skirt" && state.gender === "male"));
 const MODEL_TYPES = ["hoodie", "sweater", "jeans", "trousers"];        // turi tikrą 3D modelį (assets/avatar3d/<tipas>.glb)
 const is3d = i => MODEL_TYPES.includes(i.type);
 const byId = id => CATALOG.find(i => i.id === id) || wardrobe.find(i => i.id === id);
 
 function renderTabs() {
-  const tabs = { catalog: "Katalogas", mine: `Mano spinta${wardrobe.length ? ` (${wardrobe.length})` : ""}` };
+  const tabs = { catalog: "Pagrindai", mine: `Mano spinta${wardrobe.length ? ` (${wardrobe.length})` : ""}` };
   $("tabs").innerHTML = Object.entries(tabs).map(([key, name]) =>
     `<button class="tab ${state.tab === key ? "active" : ""}" data-tab="${key}">${name}</button>`).join("");
 }
@@ -1083,12 +1088,14 @@ function renderCatalog() {
   const b = BODY_SHAPES.medium;
   const items = shown().filter(i => state.filter === "all" || i.category === state.filter)
     .sort((a, b) => is3d(b) - is3d(a));
-  $("catalog").innerHTML = items.map(i => `
-    <button class="item ${state.worn[i.category] === i.id ? "worn" : ""}" data-item="${i.id}">
-      <canvas class="thumb" width="236" height="168" data-thumbitem="${i.id}"></canvas>
-      ${i.sponsored ? `<em class="tag">Remiama</em>` : is3d(i) ? `<em class="tag t3d">3D</em>` : ""}
-      <b>${i.name}</b><small>${i.sponsored ? `${i.brand} · ${i.price}` : `${CATEGORIES[i.category]} · ${i.style}`}</small>
-    </button>`).join("");
+  $("catalog").innerHTML = `<p class="basics-intro">Baziniai drabužiai: pasimatuok ant avataro, o patikusį rask parduotuvėse.</p>` + items.map(i => `
+    <div class="item own basic ${state.worn[i.category] === i.id ? "worn" : ""}">
+      <button class="open" data-item="${i.id}" aria-pressed="${state.worn[i.category] === i.id}" title="Pasimatuoti / nuimti">
+        <canvas class="thumb" width="236" height="168" data-thumbitem="${i.id}"></canvas>
+        <b>${i.name}</b><small>${CATEGORIES[i.category]}</small>
+      </button>
+      <button class="link find" data-find="${esc(i.name.toLowerCase())}">Rasti parduotuvėse</button>
+    </div>`).join("");
   // Miniatiūros piešiamos iš tų pačių sluoksnių, kurie uždedami ant avataro
   for (const i of items) {
     const cv = document.querySelector(`canvas[data-thumbitem="${i.id}"]`);
@@ -2026,17 +2033,16 @@ function extraScore(i) {
   return s;
 }
 const wxLine = () => !weather ? "" : `${weather.name}, ${deg(weather.t)}.`;
-// Ko trūksta spintoje šiam orui – tada (ir tik tada) siūlom palyginti parduotuvėse
-function findGap() {
+// Ko trūksta spintoje šiam orui: drabužis iš pagrindų, kurio tavo spintoje nėra – siūlom rasti parduotuvėse.
+// Jei nieko svarbaus netrūksta – apie parduotuves nieko.
+function findGap(items) {
   if (!weather) return null;
-  const has = types => wardrobe.some(i => types.includes(i.type));
-  const cold = weather.t <= 5 || weather.scene === "sniegas", wet = ["lietus", "audra", "sniegas"].includes(weather.scene);
-  if (cold && !has(["coat", "jacket"])) return { q: "šilta žieminė striukė", text: "Neturi šiltos striukės?" };
-  if (wet && !has(["boots"])) return { q: "batai lietui ir sniegui", text: "Neturi batų lietui ar sniegui?" };
-  if (weather.t >= 20 && !has(["tshirt", "oversize", "shorts"])) return { q: "lengvi vasariniai marškinėliai", text: "Neturi lengvų drabužių karščiui?" };
-  return null;
+  const cold = weather.t <= 8 || weather.scene === "sniegas", wet = ["lietus", "audra", "sniegas"].includes(weather.scene);
+  const need = i => (cold && ["outer", "hat"].includes(i.category)) || (wet && i.category === "shoes") || (cold && i.category === "top");
+  const order = ["outer", "shoes", "hat", "top"];   // svarbiausia – striukė, tada batai
+  const it = items.filter(i => !isMine(i.id) && need(i)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category))[0];
+  return it ? { q: it.name.toLowerCase(), text: `${it.name} – iš pagrindų, ne tavo spintos.` } : null;
 }
-
 // Įrašytas noras be DI: paprastos taisyklės pagal žodžius (atsarginis variantas, jei tarpininkas nepasiekiamas)
 const WISH_WORDS = [
   ["jeans", /džins/], ["jacket", /švark|striuk/], ["coat", /palt/], ["beanie", /kepur|kepuraitė/], ["cap", /snapel|kepuraitė su/],
@@ -2107,17 +2113,18 @@ function applyStylist(occasion, index) {
   const mine = pick.items.filter(i => isMine(i.id)), cat = pick.items.filter(i => !isMine(i.id));
   const list2 = arr => arr.map(i => esc(i.name)).join(", ");
   const from = !mine.length
-    ? (wardrobe.length ? "Tavo spintoje šiai progai tinkamų drabužių neradau – viskas iš katalogo."
-                       : "Tavo spinta dar tuščia, todėl viskas iš katalogo. Įkelk savo drabužių – pirmiausia rinksiuosi juos.")
-    : `Iš tavo spintos: ${list2(mine)}.` + (cat.length ? ` Iš katalogo pridėta: ${list2(cat)}.` : "");
+    ? (wardrobe.length ? "Tavo spintoje šiai progai tinkamų drabužių neradau – viskas iš pagrindų."
+                       : "Tavo spinta dar tuščia, todėl viskas iš pagrindų. Įkelk savo drabužių – pirmiausia rinksiuosi juos.")
+    : `Iš tavo spintos: ${list2(mine)}.` + (cat.length ? ` Iš pagrindų pridėta: ${list2(cat)}.` : "");
   stylist = { occasion, index: index % list.length, count: list.length,
               text: `${esc(wxLine())} ${wish ? esc(wish.note) : OCCASIONS[occasion].intro} ${esc(explainColors(pick.items))}`.trim(), from,
-              sponsor: pickSponsored(occasion, pick.items) };
+              sponsor: pickSponsored(occasion, pick.items), gap: findGap(pick.items) };
 }
 
 // Remiama rekomendacija: vienas prekės ženklo drabužis, kuris tinka progai ir dera prie parinkto derinio.
 // Rodomas atskirai nuo derinio ir visada su žyma „Remiama“ – vartotojas turi matyti, kad tai reklama.
 function pickSponsored(occasion, outfit) {
+  return null;   // išjungta 2026-12-02: išgalvotos „Remiama“ prekės paslėptos (žr. shown())
   const rule = OCCASIONS[occasion];
   let best = null;
   for (const item of shown().filter(i => i.sponsored && rule.fit[i.type] >= 2)) {
@@ -2143,7 +2150,7 @@ function renderStylist() {
   $("advice").hidden = !stylist && !wishBusy;
   if (wishBusy) { $("advice").innerHTML = `<p class="from">Stilistas galvoja…</p>`; return; }
   if (!stylist) return;
-  const gap = findGap();
+  const gap = stylist.gap;
   let html = (wish ? `<p class="wish-tag"><span>Tavo noras: „${esc(wish.text)}“${wish.ai ? "" : " · be DI"}</span><button class="link" id="wishClear" aria-label="Atšaukti norą">Atšaukti</button></p>` : "") +
     (stylist.auto && !wish ? `<p class="from">Parinkau derinį šiandienai. Pakeisk progą arba parašyk savo.</p>` : "") +
     `<p>${stylist.text}</p>` +
@@ -3144,9 +3151,10 @@ document.addEventListener("click", e => {
   if (el.id === "shopBtn") stylist.sponsor.shop = true;
   // --- Stilistas ---
   if (el.id === "wishClear") { wish = null; applyStylist(stylist.occasion, 0); }
-  if (d.gap) {   // ko trūksta – į Atrasti, stilistas ieško kelių parduotuvių prekių
+  if (d.gap || d.find) {   // ko trūksta / „Rasti parduotuvėse“ – į Atrasti, stilistas ieško kelių parduotuvių prekių
+    const q = d.gap || d.find;
     state.view = "shop"; shopTab = "discover"; disc.mode = "stylist";
-    $("stylQ").value = d.gap; render(); askStylist(d.gap); window.scrollTo({ top: 0 }); return;
+    $("stylQ").value = q; render(); askStylist(q); window.scrollTo({ top: 0 }); return;
   }
   if (d.occasion) { wish = null; applyStylist(d.occasion, 0); }
   else if (el.id === "nextLook") applyStylist(stylist.occasion, stylist.index + 1);
