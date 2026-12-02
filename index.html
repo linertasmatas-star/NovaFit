@@ -1336,7 +1336,7 @@ async function renderAvatar(canvasId = "avatar", dressed = true) {
 // Duomenys lieka šiame kompiuteryje ir šioje naršyklėje.
 // =====================================================================
 const STORE_KEY = "novafit-v1";
-let outfits = [];   // [{ id, name, created, gender, height, weight, worn }]
+let outfits = [];   // [{ id, name, created, gender, height, weight, worn, tint }] – taisyklės: assets/outfits.js
 
 function persist() {
   try {
@@ -1417,12 +1417,12 @@ const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 
 function saveOutfit() {
   const msg = $("saveMsg");
-  const r = NovaOutfits.addOutfit(outfits, state, $("outfitName").value, new Date());
-  if (!r.ok) {
+  const result = NovaOutfits.addOutfit(outfits, state, $("outfitName").value, new Date());
+  if (!result.ok) {
     msg.className = "hint"; msg.textContent = "Pirmiausia apvilk bent vieną drabužį – spausk drabužį spintoje arba „Pasiūlyk derinį“.";
     return;
   }
-  outfits = r.outfits;
+  outfits = result.outfits;
   const ok = persist();
   $("outfitName").value = "";
   msg.className = ok ? "hint ok" : "hint";

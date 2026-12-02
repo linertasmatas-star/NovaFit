@@ -30,7 +30,7 @@ Derinys be pavadinimo visada gauna numerį, didesnį už bet kurį esamą „Der
 - Naujas modulis „derinių sąrašas“ be jokios priklausomybės nuo puslapio (jokio `document`, `localStorage`). Veikia ir naršyklėje (paprastas `<script>`, įkeliamas prieš pagrindinį kodą), ir Node testuose.
 - Dvi viešos funkcijos:
   - **pavadinimo parinkimas**: gauna esamų derinių sąrašą, grąžina „Derinys N“, kur N = didžiausias esamas „Derinys N“ numeris + 1 (jei tokių nėra – 1). Atpažįstami tik pavadinimai, tiksliai atitinkantys „Derinys“ + tarpas + sveikas skaičius.
-  - **derinio pridėjimas**: gauna esamą sąrašą, dabartinę būseną (lytis, ūgis, svoris, apvilkti drabužiai, spalvos), vartotojo įvestą pavadinimą ir laiką. Jei apvilktų drabužių nėra – grąžina atsisakymą su priežastimi „tuščias“ ir sąrašo nekeičia. Kitaip grąžina naują sąrašą su nauju deriniu pradžioje ir patį naują derinį.
+  - **derinio pridėjimas**: gauna esamą sąrašą, dabartinę būseną (lytis, ūgis, svoris, apvilkti drabužiai, spalvos), vartotojo įvestą pavadinimą ir laiką. Jei apvilktų drabužių nėra – grąžina atsisakymą su priežastimi `"empty"` (tuščias) ir sąrašo nekeičia. Kitaip grąžina naują sąrašą su nauju deriniu pradžioje ir patį naują derinį.
   - Laikas paduodamas iš išorės, kad testai būtų nuspėjami.
   - Funkcijos nekeičia gauto sąrašo ir būsenos – grąžina naujus (kopijas).
 - Derinio duomenų forma nesikeičia: `{ id, name, created, gender, height, weight, worn, tint }` – seni išsaugoti deriniai skaitomi kaip anksčiau.

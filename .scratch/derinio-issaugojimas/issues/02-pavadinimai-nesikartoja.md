@@ -6,10 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] Pirmas testas atkuria klaidą (turint „Derinys 2“, bet tik 1 derinį → senas kodas duoda „Derinys 2“) ir yra raudonas prieš taisymą.
-- [ ] Tuščiame sąraše → „Derinys 1“.
-- [ ] „Derinys 1“ ir „Derinys 3“ → „Derinys 4“.
-- [ ] Vartotojo įvestas „Derinys 7“ → kitas „Derinys 8“.
-- [ ] Kiti pavadinimai („Mokyklai“, „Derinys“, „Derinys 2b“) numeracijai įtakos neturi.
-- [ ] Jau išsaugoti deriniai nekeičiami.
-- [ ] `node --test` – žalia; rankinis patikrinimas programėlėje.
+- [x] Pirmas testas atkuria klaidą (turint „Derinys 2“, bet tik 1 derinį → senas kodas duoda „Derinys 2“) ir yra raudonas prieš taisymą.
+- [x] Tuščiame sąraše → „Derinys 1“.
+- [x] „Derinys 1“ ir „Derinys 3“ → „Derinys 4“.
+- [x] Vartotojo įvestas „Derinys 7“ → kitas „Derinys 8“.
+- [x] Kiti pavadinimai („Mokyklai“, „Derinys“, „Derinys 2b“) numeracijai įtakos neturi.
+- [x] Jau išsaugoti deriniai nekeičiami.
+- [x] `node --test` – žalia.
+- [ ] Rankinis patikrinimas programėlėje (Matas).

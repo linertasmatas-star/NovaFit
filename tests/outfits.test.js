@@ -1,7 +1,7 @@
 // Derinių sąrašo modulio testai. Paleisti: node --test
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { addOutfit } = require("../assets/outfits.js");
+const { addOutfit, defaultOutfitName } = require("../assets/outfits.js");
 
 const NOW = new Date("2026-12-02T08:00:00Z");
 const state = (worn) => ({ gender: "f", height: 168, weight: 60, worn, tint: {} });
@@ -53,7 +53,6 @@ test("ištrynus derinį naujas negauna jau esančio pavadinimo (klaida)", () => 
   assert.equal(r.outfit.name, "Derinys 3");
 });
 
-const { defaultOutfitName } = require("../assets/outfits.js");
 const named = (...names) => names.map((name, i) => ({ id: i, name, worn: { top: 1 } }));
 
 test("tuščiame sąraše – „Derinys 1“", () => {

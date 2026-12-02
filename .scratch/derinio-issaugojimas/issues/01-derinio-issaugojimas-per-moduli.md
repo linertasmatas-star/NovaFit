@@ -6,10 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] Derinio be jokio apvilkto drabužio išsaugoti neleidžiama; sąrašas nepasikeičia, grąžinama priežastis „tuščias“.
-- [ ] Derinys su vienu bet kokiu drabužiu išsaugomas.
-- [ ] Išsaugomi lytis, ūgis, svoris, apvilkti drabužiai ir spalvos; vėliau pakeitus būseną išsaugotas derinys nepasikeičia.
-- [ ] Naujas derinys atsiduria sąrašo viršuje.
-- [ ] Vartotojo pavadinimas nukerpamas; vien tarpai = be pavadinimo.
-- [ ] Modulis veikia naršyklėje ir Node; „Išsaugoti“ mygtukas naudoja modulį, pranešimai nepasikeitę.
-- [ ] `node --test` – žalia.
+- [x] Derinio be jokio apvilkto drabužio išsaugoti neleidžiama; sąrašas nepasikeičia, grąžinama priežastis „tuščias“.
+- [x] Derinys su vienu bet kokiu drabužiu išsaugomas.
+- [x] Išsaugomi lytis, ūgis, svoris, apvilkti drabužiai ir spalvos; vėliau pakeitus būseną išsaugotas derinys nepasikeičia.
+- [x] Naujas derinys atsiduria sąrašo viršuje.
+- [x] Vartotojo pavadinimas nukerpamas; vien tarpai = be pavadinimo.
+- [x] Modulis veikia naršyklėje ir Node; „Išsaugoti“ mygtukas naudoja modulį, pranešimai nepasikeitę.
+- [x] `node --test` – žalia.

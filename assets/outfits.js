@@ -1,14 +1,17 @@
 // Derinių sąrašas: išsaugojimo taisyklės be priklausomybės nuo puslapio.
 // Naršyklėje – window.NovaOutfits, Node testuose – require("./assets/outfits.js").
+// Sąmoningai be import/export: tada index.html veikia atidarytas tiesiai, be serverio.
 (function (root) {
+  const DEFAULT_PREFIX = "Derinys";
+
   // „Derinys N“, kur N didesnis už bet kurį esamą „Derinys N“ – kad pavadinimai nesikartotų
   function defaultOutfitName(outfits) {
     let max = 0;
     for (const o of outfits) {
-      const m = /^Derinys (\d+)$/.exec(o.name);
+      const m = new RegExp(`^${DEFAULT_PREFIX} (\\d+)$`).exec(o.name);
       if (m) max = Math.max(max, Number(m[1]));
     }
-    return `Derinys ${max + 1}`;
+    return `${DEFAULT_PREFIX} ${max + 1}`;
   }
 
   function addOutfit(outfits, state, name, now) {
