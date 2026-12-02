@@ -180,6 +180,9 @@
   .advice .gap { width:100%; min-height:44px; margin-top:8px; padding:12px 0 0; border:0; border-top:1px solid var(--line); background:none;
                  display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; font-size:13px; line-height:18px; color:var(--ink); }
   .advice .gap b { color:var(--accent-text); font-weight:600; }
+  .find-chip { grid-column:1/-1; margin:0 0 4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--muted); }
+  .find-chip b { color:var(--ink); }
+  .find-chip .link { font-size:13px; min-height:32px; }
   .add-btns { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .add-btns .btn { cursor:pointer; padding:0 10px; gap:6px; white-space:nowrap; }
   /* DI peržiūros mygtukas scenos apačioje – avataras pakeltas, kad mygtukas neuždengtų pėdų */
@@ -1121,7 +1124,7 @@ function renderCatalog() {
         ${i.img ? `<img class="thumb" src="${i.img}" alt="" loading="lazy">` : `<canvas class="thumb" width="236" height="168" data-thumbitem="${i.id}"></canvas>`}
         <b>${i.name}</b><small>${CATEGORIES[i.category]}</small>
       </button>
-      <button class="link find" data-find="${esc(i.name.toLowerCase())}">Rasti parduotuvėse</button>
+      <button class="link find" data-findid="${i.id}">Rasti parduotuvėse</button>
     </div>`).join("");
   // Miniatiūros piešiamos iš tų pačių sluoksnių, kurie uždedami ant avataro
   for (const i of items.filter(i => !i.img)) {
@@ -2072,8 +2075,7 @@ function findGap(items) {
   if (!weather) return null;
   const cold = weather.t <= 8 || weather.scene === "sniegas", wet = ["lietus", "audra", "sniegas"].includes(weather.scene);
   const has = cat => items.some(i => i.category === cat) || wardrobe.some(i => i.category === cat);
-  if (cold && !has("outer")) return { q: "šilta žieminė striukė", text: "Šaltam orui trūksta striukės." };
-  if (wet && !wardrobe.some(i => i.type === "boots")) return { q: "batai lietui ir sniegui", text: "Neturi batų lietui ar sniegui?" };
+  if (cold && !has("outer")) return { q: "1", types: ["jacket", "coat"], cat: "outer", label: "Striukės", text: "Šaltam orui trūksta striukės." };
   return null;
 }
 // Įrašytas noras be DI: paprastos taisyklės pagal žodžius (atsarginis variantas, jei tarpininkas nepasiekiamas)
@@ -2617,7 +2619,8 @@ function persistCart() { try { localStorage.setItem(CART_KEY, JSON.stringify(car
 // ===================== ATRASTI (tikros prekės iš Shopify parduotuvių) =====================
 // Tarpininkas surenka prekes iš parduotuvių sąrašo (worker STORES), čia – filtrai, tavo dydis ir „Pasimatuoti“.
 let shopTab = "discover";
-const disc = { cat: "", mine: true, lt: false, cache: {}, loading: false, error: "", items: [], shown: [],
+// find: { types:[...], label, color:RegExp|null } – „Rasti parduotuvėse“: rodom tik to tipo (ir, jei yra, tos spalvos) prekes
+const disc = { cat: "", mine: true, lt: false, cache: {}, loading: false, error: "", items: [], shown: [], find: null,
                mode: "stylist", styl: { loading: false, error: "", intro: "", items: [], asked: false } };
 const STYL_QUICK = ["Derės prie mano spintos", "Į mokyklą", "Gimtadieniui", "Sportui", "Kažko ryškaus"];
 
@@ -2640,6 +2643,31 @@ async function askStylist(query) {
   st.loading = false; renderDiscover();
 }
 const DISC_CATS = [["", "Visi"], ["top", "Viršus"], ["bottom", "Apačia"], ["outer", "Striukės"]];
+// Spalva iš pavadinimo („Mėlyni džinsai“) → žodžiai, kurių ieškom prekės pavadinime (LT ir EN)
+const COLOR_WORDS = [[/mėlyn/i, /blue|navy|indigo|denim|mėlyn/i], [/juod/i, /black|juod|onyx/i], [/balt/i, /white|balt|ecru|off-white|cream/i],
+                     [/pilk/i, /gr[ae]y|heather|pilk|ash|marl/i], [/smėl/i, /beige|sand|tan|smėl|camel|khaki/i], [/žali|žalia/i, /green|olive|žal/i]];
+// „Rasti parduotuvėse“ / „Palyginti parduotuvėse“ – į Atrasti → Naršyti viską, tik to tipo prekės
+// Parduotuvių prekės skirstomos į mažiau tipų nei mūsų drabužiai (pvz. sportinės kelnės ten – „trousers“), todėl
+// kiekvienam tipui: kokių parduotuvės tipų ieškoti ir (jei randasi) kokių žodžių pavadinime
+const SHOP_FIND = {
+  tshirt:   { types: ["tshirt", "oversize"] },
+  hoodie:   { types: ["hoodie"] },
+  sweater:  { types: ["sweater"] },
+  shirt:    { types: ["shirt"] },
+  jeans:    { types: ["jeans"] },
+  trousers: { types: ["trousers"], extra: /trouser|tailor|suit|chino|pleat|klasik/i },
+  pants:    { types: ["trousers", "widepants"], extra: /jogger|sweat|track|sport/i },
+  shorts:   { types: ["shorts"] },
+  skirt:    { types: ["skirt"] },
+  jacket:   { types: ["jacket", "coat"], extra: /puffer|down|padded|quilt|pūkin/i },
+  coat:     { types: ["coat"] }
+};
+function findInShops(types, cat, label, extra) {
+  const cw = COLOR_WORDS.find(([re]) => re.test(label));
+  disc.find = { types, label, color: cw ? cw[1] : null, extra: extra || null };
+  disc.mode = "browse"; disc.cat = cat || "";
+  state.view = "shop"; render(); loadDiscover(); window.scrollTo({ top: 0 });
+}
 const CUR = { EUR: "€", USD: "$", GBP: "£" };
 
 // Tavo dydis bendrai (pagal Nike kūno lentelę – artima daugumai sportinių / gatvės ženklų)
@@ -2710,10 +2738,19 @@ function renderDiscover() {
   $("stylIntro").textContent = "";
   if (disc.loading) { $("discGrid").innerHTML = `<p class="empty disc-state">Ieškome prekių parduotuvėse…</p>`; $("discNote").textContent = ""; return; }
   if (disc.error) { $("discGrid").innerHTML = `<p class="empty disc-state">${disc.error}</p>`; $("discNote").textContent = ""; return; }
-  const list = disc.items.map(it => ({ it, f: sizeFit(it) })).filter(({ it, f }) => (!disc.lt || it.lt) && (!disc.mine || !f.known || f.ok));
+  let pool = disc.items, findNote = "";
+  if (disc.find) {
+    const ofType = pool.filter(it => disc.find.types.includes(it.type));
+    const ofKind = disc.find.extra && ofType.some(it => disc.find.extra.test(it.title)) ? ofType.filter(it => disc.find.extra.test(it.title)) : ofType;
+    const ofColor = disc.find.color ? ofKind.filter(it => disc.find.color.test(it.title)) : ofKind;
+    pool = ofColor.length ? ofColor : ofKind;
+    if (disc.find.color && !ofColor.length && ofKind.length) findNote = "Tokios spalvos neradome – rodome visas panašias prekes.";
+  }
+  const list = pool.map(it => ({ it, f: sizeFit(it) })).filter(({ it, f }) => (!disc.lt || it.lt) && (!disc.mine || !f.known || f.ok));
   disc.shown = list.map(x => x.it);
-  $("discGrid").innerHTML = list.length ? list.map(({ it, f }, i) => discCard(it, i, f, null)).join("")
-    : `<p class="empty disc-state">${disc.items.length ? "Su šiais filtrais nieko neradom. Pabandyk be „Tik mano dydis“." : "Prekių kol kas nėra."}</p>`;
+  const findChip = disc.find ? `<p class="find-chip">Ieškoma: <b>${esc(disc.find.label)}</b> <button class="link" data-dfind="clear">Rodyti viską</button></p>` : "";
+  $("discGrid").innerHTML = findChip + (findNote ? `<p class="empty disc-state" style="padding:8px 0">${findNote}</p>` : "") + (list.length ? list.map(({ it, f }, i) => discCard(it, i, f, null)).join("")
+    : `<p class="empty disc-state">${!pool.length && disc.find ? "Šiose parduotuvėse tokių prekių šiuo metu nėra." : disc.items.length ? "Su šiais filtrais nieko neradom. Pabandyk be „Tik mano dydis“." : "Prekių kol kas nėra."}</p>`);
   $("discNote").textContent = note;
 }
 // „Pasimatuoti“: paimam prekės nuotrauką per tarpininką → įprasta drabužio forma (užpildyta) → spinta → DI peržiūra
@@ -3129,7 +3166,8 @@ document.addEventListener("click", e => {
   if (d.dmode) { disc.mode = d.dmode; if (d.dmode === "browse" && !disc.items.length && !disc.loading) loadDiscover(); else renderDiscover(); return; }
   if (d.squick) { $("stylQ").value = d.squick; askStylist(d.squick); return; }
   if (el.id === "stylGo") return;   // tvarko formos „submit“
-  if (d.dcat) { disc.cat = d.dcat === "all" ? "" : d.dcat; loadDiscover(); return; }
+  if (d.dfind) { disc.find = null; disc.cat = ""; loadDiscover(); return; }
+  if (d.dcat) { disc.find = null; disc.cat = d.dcat === "all" ? "" : d.dcat; loadDiscover(); return; }
   if (d.dmine) { disc.mine = !disc.mine; renderDiscover(); return; }
   if (d.dlt) { disc.lt = !disc.lt; renderDiscover(); return; }
   if (d.dtry) { tryDiscovered(Number(d.dtry)); return; }
@@ -3186,10 +3224,15 @@ document.addEventListener("click", e => {
   if (el.id === "shopBtn") stylist.sponsor.shop = true;
   // --- Stilistas ---
   if (el.id === "wishClear") { wish = null; applyStylist(stylist.occasion, 0); }
-  if (d.gap || d.find) {   // ko trūksta / „Rasti parduotuvėse“ – į Atrasti, stilistas ieško kelių parduotuvių prekių
-    const q = d.gap || d.find;
-    state.view = "shop"; shopTab = "discover"; disc.mode = "stylist";
-    $("stylQ").value = q; render(); askStylist(q); window.scrollTo({ top: 0 }); return;
+  if (d.findid) {   // Pagrindai → „Rasti parduotuvėse“: to paties tipo (ir spalvos) prekės iš parduotuvių
+    const it = byId(Number(d.findid)), sf = it && (SHOP_FIND[it.type] || { types: [it.type] });
+    if (it) findInShops(sf.types, it.category, it.name, sf.extra);
+    return;
+  }
+  if (d.gap) {   // ko trūksta šiam orui → tos rūšies prekės iš parduotuvių
+    const g = stylist && stylist.gap;
+    if (g) findInShops(g.types, g.cat, g.label);
+    return;
   }
   if (d.occasion) { wish = null; applyStylist(d.occasion, 0); }
   else if (el.id === "nextLook") applyStylist(stylist.occasion, stylist.index + 1);
